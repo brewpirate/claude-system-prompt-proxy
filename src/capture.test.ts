@@ -1,0 +1,101 @@
+// The admissibility rules. These are the reason the tool exists: without them a prompt composed for a
+// model the account cannot reach gets filed as that model's prompt. Most of these situations cannot be
+// produced on demand against the live API, so they are pinned here.
+
+import { describe, expect, test } from 'bun:test'
+import { judge } from './capture.ts'
+import type { PromptCandidate, UpstreamOutcome } from './proxy.ts'
+
+function candidate(
+  overrides: Omit<Partial<PromptCandidate>, 'upstream'> & { upstream?: Partial<UpstreamOutcome> | null },
+): PromptCandidate {
+  const { upstream, ...rest } = overrides
+  return {
+    bodyModel: 'claude-opus-5',
+    promptText: 'You are a Claude agent.',
+    promptBytes: 23,
+    ccVersion: '2.1.223.d54',
+    ccEntrypoint: 'sdk-cli',
+    upstream:
+      upstream === null
+        ? null
+        : { status: 200, errorType: null, errorMessage: null, servedModel: 'claude-opus-5', transportError: null, ...upstream },
+    ...rest,
+  }
+}
+
+describe('judge', () => {
+  test('admits a request the API served with the model that was asked for', () => {
+    expect(judge(candidate({}), 'claude-opus-5')).toBeNull()
+  })
+
+  test('admits a dated snapshot as the model it is a snapshot of', () => {
+    const served = candidate({ upstream: { servedModel: 'claude-opus-5-20260101' } })
+    expect(judge(served, 'claude-opus-5')).toBeNull()
+  })
+
+  test('admits an alias resolving to a concrete id', () => {
+    expect(judge(candidate({ bodyModel: 'claude-opus-5' }), 'opus')).toBeNull()
+  })
+
+  test('excludes a model the API does not know, even though a prompt was sent', () => {
+    const missing = candidate({
+      bodyModel: 'claude-does-not-exist-9',
+      upstream: { status: 404, errorType: 'not_found_error', errorMessage: 'model: claude-does-not-exist-9', servedModel: null },
+    })
+    expect(judge(missing, 'claude-does-not-exist-9')).toEqual({
+      reason: 'model-unavailable',
+      detail: 'API answered 404: model: claude-does-not-exist-9',
+    })
+  })
+
+  test('classifies a 404 from the error type even if the status is unusual', () => {
+    const missing = candidate({ upstream: { status: 400, errorType: 'not_found_error', errorMessage: 'model: x', servedModel: null } })
+    expect(judge(missing, 'claude-opus-5')?.reason).toBe('model-unavailable')
+  })
+
+  test('excludes other API failures without claiming the model is missing', () => {
+    const overloaded = candidate({ upstream: { status: 529, errorType: 'overloaded_error', errorMessage: 'Overloaded', servedModel: null } })
+    expect(judge(overloaded, 'claude-opus-5')).toEqual({
+      reason: 'upstream-error',
+      detail: 'API answered 529: Overloaded',
+    })
+  })
+
+  test('excludes a run whose request never reached the API', () => {
+    const offline = candidate({ upstream: { status: 0, transportError: 'getaddrinfo ENOTFOUND', servedModel: null } })
+    expect(judge(offline, 'claude-opus-5')).toEqual({ reason: 'transport-error', detail: 'getaddrinfo ENOTFOUND' })
+  })
+
+  test('excludes a prompt the CLI composed for a different model than was requested', () => {
+    const remapped = candidate({ bodyModel: 'claude-sonnet-5' })
+    expect(judge(remapped, 'claude-opus-5')).toEqual({
+      reason: 'model-remapped',
+      detail: 'the CLI sent model claude-sonnet-5 for --model claude-opus-5',
+    })
+  })
+
+  test('excludes a request the API silently served with a different model', () => {
+    const substituted = candidate({ upstream: { servedModel: 'claude-sonnet-5' } })
+    expect(judge(substituted, 'claude-opus-5')).toEqual({
+      reason: 'model-substituted',
+      detail: 'requested claude-opus-5 but the API served claude-sonnet-5',
+    })
+  })
+
+  test('prefers the client-side remap over the API error it causes', () => {
+    const both = candidate({
+      bodyModel: 'claude-sonnet-5',
+      upstream: { status: 404, errorType: 'not_found_error', errorMessage: 'model: claude-sonnet-5', servedModel: null },
+    })
+    expect(judge(both, 'claude-opus-5')?.reason).toBe('model-remapped')
+  })
+
+  test('admits a success whose response never echoed a model rather than guessing', () => {
+    expect(judge(candidate({ upstream: { servedModel: null } }), 'claude-opus-5')).toBeNull()
+  })
+
+  test('excludes when no response was ever observed', () => {
+    expect(judge(candidate({ upstream: null }), 'claude-opus-5')?.reason).toBe('upstream-error')
+  })
+})

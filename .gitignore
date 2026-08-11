@@ -1,0 +1,15 @@
+# dependencies
+node_modules
+
+# isolated Claude Code installs made by the sweep
+.versions
+
+# scratch / local experiments
+.local
+
+# captures are data, not source — point --out somewhere deliberate if you want to commit them
+captures
+
+# caches
+*.tsbuildinfo
+.DS_Store
