@@ -101,8 +101,9 @@ export function parseCapture(fileText: string): CaptureFile {
 
   const body = fileText.slice(closingFence + FRONTMATTER_FENCE.length + 2)
   const record = RunRecord.omit({ outputPath: true }).parse(raw)
-  // The marker, present only on excluded files, separates the warning block from the prompt itself.
-  const marker = body.indexOf(`${PROMPT_MARKER}\n\n`)
+  // The marker exists only on excluded files; searching a captured body for it would let a prompt that
+  // happens to contain the marker string truncate itself.
+  const marker = record.status === 'excluded' ? body.indexOf(`${PROMPT_MARKER}\n\n`) : -1
   const promptStart = marker === -1 ? 1 : marker + PROMPT_MARKER.length + 2
   return { record, promptText: body.slice(promptStart) }
 }

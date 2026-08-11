@@ -129,8 +129,52 @@ Two caveats before trusting a diff:
 - **Entrypoints are not comparable.** `cc_entrypoint=sdk-cli` (what `-p` produces) composes a different
   prompt from an interactive `cli` session. The tool warns when a run spans more than one. Compare like
   with like.
-- **Captures are machine-scoped.** The prompt embeds absolute paths from the host. Compare captures taken
-  on the same machine, or pass the same `--cwd` on both.
+- **Captures are machine-scoped only at the edges.** User-level paths are isolated away (see below), but
+  the prompt still embeds the OS/kernel version string, and the scratch paths live under the platform
+  temp dir (`/tmp` on Linux, per-user on macOS). Cross-machine diffs work between like platforms;
+  cross-platform ones need those lines normalized first.
+
+## Isolation
+
+A capture must measure the CLI version and the model — nothing else. The predecessor of this tool ran
+from a real repo with a real HOME, and its captures embedded the global `~/.claude/CLAUDE.md` verbatim
+plus live `git status` output that changed as the sweep wrote its own files. Both are prompt
+contamination: bytes that vary for reasons unrelated to what is being measured.
+
+Every run is therefore isolated on three fronts:
+
+- **Scratch cwd** — a fixed, empty directory under the temp dir, so no project state (CLAUDE.md, git,
+  settings) exists to be composed in. A user-supplied `--cwd` overrides this deliberately.
+- **Scratch HOME** — `$HOME` points at a fixed directory that is wiped and re-seeded per run, so global
+  settings, memory, plugins, and the real home path cannot reach the prompt. Only two things are seeded:
+  an onboarding marker, and a copy of `~/.claude/.credentials.json` so the CLI can authenticate. If the
+  CLI refreshes the OAuth token mid-run, the refreshed file is written back to the real location.
+- **Environment allowlist** — the CLI child inherits nothing except `PATH`, `TERM`, locale, and the
+  `ANTHROPIC_API_KEY` / `ANTHROPIC_AUTH_TOKEN` auth variables. Stray `ANTHROPIC_*` / `CLAUDE_*` variables
+  cannot alter the composed prompt, and the nested-session markers that make newer CLIs refuse to start
+  inside another Claude Code session are never present.
+
+Isolation is checked, not assumed: if a captured prompt still contains the real home path or a
+`gitStatus:` block, the run summary carries a WARNING — that means a CLI version found a route to host
+state that isolation does not cover yet, and the route should be closed.
+
+### Docker sandbox
+
+`sandbox/capture-in-docker.sh` runs the whole tool — proxy, npm installs, CLI — inside a container. This
+is a *security* boundary more than a fidelity one: a version sweep npm-installs dozens of historical CLI
+builds, each with postinstall-script rights, and that trust belongs in a throwaway filesystem rather than
+on the host. Only the repo, the credentials file, and outbound HTTPS cross the boundary.
+
+```bash
+bun install                                                # once; node_modules is mounted in
+sandbox/capture-in-docker.sh --cli-version 2.1.223 -m claude-opus-5
+sandbox/capture-in-docker.sh --stride 20 --min-version 2.0.0
+```
+
+There is no `claude` on the container's PATH, so the default `--installed` selection cannot work in the
+sandbox — always pass a version selector. Container and host captures are byte-identical except for the
+`OS Version` line, which reports the container engine's kernel (measured: a 3-byte `linuxkit` vs host
+kernel difference). Captures taken all-host or all-container hash-compare cleanly; don't mix the two.
 
 ## Development
 

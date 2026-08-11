@@ -23,8 +23,12 @@ export const DEFAULT_MODELS = [
   'claude-fable-5',
 ] as const
 
-/** Semver with an optional prerelease/build tail, e.g. `2.1.220` or `2.1.220.ef5`. */
-const VersionString = z.string().regex(/^\d+\.\d+\.\d+/, 'expected a semver version like 2.1.223')
+/**
+ * Semver with an optional prerelease/build tail, e.g. `2.1.220` or `2.1.220.ef5`. The charset is closed
+ * (no `/`): the version becomes a directory name under `.versions/` that is later `rm -rf`ed, and an
+ * open tail would let `1.0.0/../..` resolve outside the install root.
+ */
+const VersionString = z.string().regex(/^\d+\.\d+\.\d+[0-9A-Za-z.+-]*$/, 'expected a semver version like 2.1.223')
 
 const Options = z
   .strictObject({
@@ -135,6 +139,13 @@ export function parseOptions(argv: string[]): Options {
   if (values.help) {
     process.stdout.write(USAGE)
     process.exit(0)
+  }
+
+  // `minVersion` always has a value (the 1.0.0 default), so the schema cannot tell "given but unused"
+  // apart from "defaulted"; only the raw flags can. Silently ignoring the flag would let a typo'd sweep
+  // capture something other than what was asked.
+  if (values['min-version'] !== undefined && values.stride === undefined) {
+    throw new Error('--min-version only applies to a --stride sweep')
   }
 
   // `-m a,b -m c` and `-m a -m b` are both natural to type; accept either.

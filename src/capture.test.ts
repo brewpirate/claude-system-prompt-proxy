@@ -3,7 +3,7 @@
 // produced on demand against the live API, so they are pinned here.
 
 import { describe, expect, test } from 'bun:test'
-import { judge } from './capture.ts'
+import { contaminationMarkers, judge } from './capture.ts'
 import type { PromptCandidate, UpstreamOutcome } from './proxy.ts'
 
 function candidate(
@@ -36,6 +36,19 @@ describe('judge', () => {
 
   test('admits an alias resolving to a concrete id', () => {
     expect(judge(candidate({ bodyModel: 'claude-opus-5' }), 'opus')).toBeNull()
+  })
+
+  test('excludes a sibling model posing as a dated snapshot of the request', () => {
+    // claude-sonnet-4 -> claude-sonnet-4-5 is a different model; only a -YYYYMMDD tail is a snapshot.
+    expect(judge(candidate({ bodyModel: 'claude-sonnet-4-5' }), 'claude-sonnet-4')?.reason).toBe('model-remapped')
+  })
+
+  test('excludes the API serving a sibling model, not just an unrelated one', () => {
+    const verdict = judge(
+      candidate({ bodyModel: 'claude-sonnet-4', upstream: { servedModel: 'claude-sonnet-4-5' } }),
+      'claude-sonnet-4',
+    )
+    expect(verdict?.reason).toBe('model-substituted')
   })
 
   test('excludes a model the API does not know, even though a prompt was sent', () => {
@@ -97,5 +110,13 @@ describe('judge', () => {
 
   test('excludes when no response was ever observed', () => {
     expect(judge(candidate({ upstream: null }), 'claude-opus-5')?.reason).toBe('upstream-error')
+  })
+})
+
+describe('contaminationMarkers', () => {
+  test('flags the real home path and git status output, and nothing else', () => {
+    expect(contaminationMarkers('memory at /home/user/.claude/projects/x', '/home/user')).toHaveLength(1)
+    expect(contaminationMarkers('gitStatus: This is the git status', '/home/user')).toHaveLength(1)
+    expect(contaminationMarkers('a clean prompt at /tmp/system-prompt-capture-home', '/home/user')).toHaveLength(0)
   })
 })

@@ -7,7 +7,7 @@
 // that claim can be false.
 
 import { mkdir, rm } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
+import { homedir, tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import type { Options } from './config.ts'
 import { renderCapture, sha256 } from './markdown.ts'
@@ -32,10 +32,12 @@ export type CaptureResult = {
 
 /**
  * True when `actual` is `expected` or a dated snapshot of it (`claude-opus-5` → `claude-opus-5-20260101`).
- * Snapshot resolution is normal and must not be mistaken for substitution.
+ * Only a date tail counts: `claude-sonnet-4` → `claude-sonnet-4-5` is a sibling model, not a snapshot,
+ * and a bare prefix rule would wave those through both the remap and the substitution checks.
  */
 function isSameModel(expected: string, actual: string): boolean {
-  return actual === expected || actual.startsWith(`${expected}-`)
+  if (actual === expected) return true
+  return actual.startsWith(`${expected}-`) && /^\d{8}$/.test(actual.slice(expected.length + 1))
 }
 
 export type Verdict = { reason: ExclusionReason; detail: string } | null
@@ -76,6 +78,55 @@ export function judge(candidate: PromptCandidate, requestedModel: string): Verdi
   return null
 }
 
+const SCRATCH_HOME_NAME = 'system-prompt-capture-home'
+
+/**
+ * The CLI child's environment, built from scratch rather than inherited: stray ANTHROPIC_* / CLAUDE_*
+ * variables change the composed prompt invisibly, and the nested-session markers (CLAUDECODE,
+ * CLAUDE_CODE_ENTRYPOINT) make newer CLIs refuse to start when this tool is driven from inside one.
+ * Only what the CLI needs to run and authenticate passes through.
+ */
+const ENV_PASSTHROUGH = ['PATH', 'TERM', 'LANG', 'LC_ALL', 'ANTHROPIC_API_KEY', 'ANTHROPIC_AUTH_TOKEN'] as const
+
+/** Substrings that cannot appear in a properly isolated capture; a hit means host state leaked in. */
+export function contaminationMarkers(promptText: string, realHome: string): string[] {
+  const markers: string[] = []
+  if (promptText.includes(realHome)) markers.push(`the real home path (${realHome})`)
+  if (promptText.includes('gitStatus:')) markers.push('a gitStatus block')
+  return markers
+}
+
+/**
+ * A scratch HOME the CLI treats as the user's, wiped and re-seeded per run.
+ *
+ * WHY: user-level state is composed into the prompt. Measured on the pre-rewrite sweep: the global
+ * ~/.claude/CLAUDE.md appeared verbatim inside captures, and live `git status` output (of the tool's own
+ * repo, changing as the sweep wrote its output) accounted for spurious prompt changes. An empty cwd does
+ * not close this: the memory path still embeds the real home directory (machine-scoped, username-leaking),
+ * and nothing stops a CLI version from composing user settings in again. A scratch HOME removes every
+ * user-level input except the credentials, seeded in so the CLI can still authenticate.
+ */
+async function prepareScratchHome(): Promise<{
+  home: string
+  realCredentialsPath: string
+  seededCredentials: string | null
+}> {
+  const home = join(tmpdir(), SCRATCH_HOME_NAME)
+  await rm(home, { recursive: true, force: true })
+  await mkdir(join(home, '.claude'), { recursive: true })
+  // Enough onboarding state that a pristine config does not drop `-p` into first-run setup.
+  await Bun.write(join(home, '.claude.json'), `${JSON.stringify({ hasCompletedOnboarding: true })}\n`)
+
+  const realCredentialsPath = join(homedir(), '.claude', '.credentials.json')
+  const realCredentials = Bun.file(realCredentialsPath)
+  let seededCredentials: string | null = null
+  if (await realCredentials.exists()) {
+    seededCredentials = await realCredentials.text()
+    await Bun.write(join(home, '.claude', '.credentials.json'), seededCredentials)
+  }
+  return { home, realCredentialsPath, seededCredentials }
+}
+
 async function runCli(params: {
   binPath: string
   model: string
@@ -99,12 +150,12 @@ async function runCli(params: {
   }
   await mkdir(scratchDir, { recursive: true })
 
-  const environment: Record<string, string | undefined> = { ...process.env, ANTHROPIC_BASE_URL: params.baseUrl }
-  // Newer CLIs refuse to start inside another Claude Code session ("cannot be launched inside another
-  // Claude Code session"). This tool is often driven from one, and the inherited markers would silently
-  // void every run.
-  delete environment.CLAUDECODE
-  delete environment.CLAUDE_CODE_ENTRYPOINT
+  const { home, realCredentialsPath, seededCredentials } = await prepareScratchHome()
+  const environment: Record<string, string> = { HOME: home, ANTHROPIC_BASE_URL: params.baseUrl }
+  for (const key of ENV_PASSTHROUGH) {
+    const value = process.env[key]
+    if (value !== undefined) environment[key] = value
+  }
 
   const child = Bun.spawn([params.binPath, '-p', params.options.prompt, '--model', params.model], {
     cwd: scratchDir,
@@ -115,6 +166,15 @@ async function runCli(params: {
   })
   const [stdout, stderr] = await Promise.all([new Response(child.stdout).text(), new Response(child.stderr).text()])
   await child.exited
+
+  // An OAuth refresh during the run lands in the scratch copy; write it back so the user's real session
+  // is not left holding a stale (possibly rotated-out) token.
+  const scratchCredentials = Bun.file(join(home, '.claude', '.credentials.json'))
+  if (seededCredentials !== null && (await scratchCredentials.exists())) {
+    const refreshed = await scratchCredentials.text()
+    if (refreshed !== seededCredentials) await Bun.write(realCredentialsPath, refreshed)
+  }
+
   // The timeout is the only thing that signals this child, so `killed` is exactly "timed out". Do not
   // also test the exit code: the CLI traps SIGTERM and exits 143 rather than dying by signal, so
   // `exitCode === null` (true for a plain binary) is false here and would misreport the cause.
@@ -197,9 +257,13 @@ export async function captureOne(params: {
   }
 
   const aliasNote = model.startsWith('claude-') || candidate.bodyModel === model ? '' : ` (alias → ${candidate.bodyModel})`
+  // Tripwire, not a guarantee: the isolated HOME and empty cwd should make these markers impossible, so
+  // any hit means a CLI version found a path to host state that isolation does not cover yet.
+  const leakage = contaminationMarkers(candidate.promptText, homedir())
+  const leakNote = leakage.length > 0 ? ` — WARNING: prompt contains ${leakage.join(' and ')}` : ''
   const summary =
     verdict === null
-      ? `captured ${candidate.promptBytes}B${aliasNote} → ${relativePath}`
-      : `excluded (${verdict.reason}) — ${verdict.detail}`
+      ? `captured ${candidate.promptBytes}B${aliasNote} → ${relativePath}${leakNote}`
+      : `excluded (${verdict.reason}) — ${verdict.detail}${leakNote}`
   return { record, summary }
 }

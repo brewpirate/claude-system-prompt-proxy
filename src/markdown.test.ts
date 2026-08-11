@@ -50,6 +50,11 @@ describe('capture files', () => {
     expect(sha256(parseCapture(rendered).promptText)).toBe(sha256('You are a Claude agent.'))
   })
 
+  test('a captured prompt containing the excluded-file marker survives byte for byte', () => {
+    const tricky = 'before\n<!-- prompt-below -->\n\nafter'
+    expect(parseCapture(renderCapture(CAPTURED, tricky)).promptText).toBe(tricky)
+  })
+
   test('separates an exclusion warning from the prompt it is warning about', () => {
     const excluded: RunRecord = {
       ...CAPTURED,

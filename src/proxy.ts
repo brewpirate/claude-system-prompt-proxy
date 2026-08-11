@@ -149,10 +149,12 @@ async function inspectResponse(stream: ReadableStream<Uint8Array>, status: numbe
   const reader = stream.getReader()
   const decoder = new TextDecoder()
   let bodyText = ''
+  let bytesRead = 0
   try {
-    while (bodyText.length < INSPECTION_BYTE_LIMIT) {
+    while (bytesRead < INSPECTION_BYTE_LIMIT) {
       const { done, value } = await reader.read()
       if (done) break
+      bytesRead += value.byteLength
       bodyText += decoder.decode(value, { stream: true })
       // The served model arrives in the first event; nothing later can change the verdict.
       if (status < 400 && servedModelFrom(bodyText) !== null) break
