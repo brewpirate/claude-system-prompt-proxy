@@ -185,6 +185,34 @@ kernel difference). Captures taken all-host or all-container hash-compare cleanl
 
 ## Analysing a corpus
 
+Every script reads `./captures` by default and takes `-m <model>` where a model lens applies
+(default `claude-opus-5`).
+
+| script | question it answers |
+| --- | --- |
+| `bun run diff` | what exactly differs between two captures |
+| `bun run report` | which sections/tools changed at each version transition |
+| `bun run lineage` | which content survives across releases, and how edited |
+| `bun run tools` | how the tool definitions evolved → `docs/tools.md` |
+| `bun run releases` | version publish dates, gaps, downloads → `docs/releases.md` |
+| `bun run clean` | strip account-state tools out of an already-captured corpus |
+| `bun run doctor` | is the corpus internally consistent |
+
+### diff — compare two captures
+
+```bash
+bun run diff 2.1.152 2.1.154                          # one model across two versions
+bun run diff 2.1.152 2.1.154 -m claude-sonnet-5
+bun run diff 2.1.228 -m claude-opus-5,claude-opus-4-8  # two models at one version
+```
+
+Section-anchored body hunks plus a definition-aware tool diff (added/removed/renamed/schema
+changed/description reworded). Two guards keep a diff honest: identical shas short-circuit to
+"identical", and **different entrypoints hard-refuse** (`--force` to override) — that diff would
+measure the entrypoint, not the change.
+
+### report and lineage — transitions and survival
+
 ```bash
 bun run report  -m claude-opus-5     # per-version transitions: sections added/removed/rewritten, tool changes
 bun run lineage -m claude-opus-5     # which content survives across releases, and how often it is reworded
@@ -197,18 +225,66 @@ similarity rather than exact match, because **zero sentences survive this corpus
 line spans every version but was reworded once ("interactive CLI tool" → "interactive agent"), so exact
 matching reports nothing and the durable content hides.
 
-Flags: `--similarity` (default 0.6, the point below which two sentences are different content rather
-than one edited sentence), `--gap` (default 2, how many versions a lineage may vanish for and still
-count as the same content — the security policy genuinely reverts and returns), `--min-span`, `--top`.
+Lineage flags: `--similarity` (default 0.6, the point below which two sentences are different content
+rather than one edited sentence), `--gap` (default 2, how many versions a lineage may vanish for and
+still count as the same content — the security policy genuinely reverts and returns), `--min-span`,
+`--top`.
 
 Caveat when reading the table: environment lines rank near the top by construction. The working
 directory appears in every version because isolation pins it, which is an artifact of the harness, not
 evidence that Anthropic considers it load-bearing.
 
+### tools — tool-definition evolution
+
+```bash
+bun run tools                        # -> docs/tools.md
+bun run tools -m claude-sonnet-5     # change the reference model for timeline and lifespans
+```
+
+Needs `.tools.json` sidecars (capture with `--keep-tools`). Tracks description rewrites (prompt
+engineering) separately from `input_schema` changes (interface changes), detects renames by schema
+identity, and renders a tool × model matrix whose **variants** column counts distinct definitions —
+models can share every tool *name* while carrying different *definitions*.
+
+### releases — publication metadata
+
+```bash
+bun run releases                     # -> docs/releases.md
+```
+
+Fetches the npm registry (all versions, publish dates, deprecations — ⚠ rows) and per-version weekly
+downloads. Downloads cover the **last 7 days only**; npm keeps no per-version history, so the column is
+a snapshot, not a total.
+
+### clean — strip environment tools
+
+```bash
+bun run clean -- --dry-run           # report what would be stripped
+bun run clean
+```
+
+Connector (`cp__*`) and MCP (`mcp__*`) tools are account state, not CLI surface — whether a capture
+contains the Microsoft 365 suite depends on what was wired into the capturing account that day. The
+proxy filters them at capture time; `clean` applies the same rule to an existing corpus, rewriting
+sidecar + frontmatter + manifest together so `tools_sha256` stays verifiable. Idempotent.
+
+### doctor — corpus integrity
+
+```bash
+bun run doctor                       # exit 0 = healthy (warnings allowed), exit 1 = errors
+bun run doctor path/to/captures
+```
+
+Checks the things that have actually gone wrong: sha bindings (`prompt_sha256`, `tools_sha256` verify
+against file contents), manifest ↔ disk agreement (clobbered records, missing files, orphans),
+connector contamination, sidecar coverage, incomplete version rows, stale `_excluded` evidence, and
+entrypoint uniformity. ERROR means the corpus lies somewhere; warn means it is incomplete but honest.
+Run it after any concurrent sweeps or manual surgery.
+
 ## Development
 
 ```bash
-bun test           # classification rules, capture-file round-trip, version selection
+bun test           # capture classification, file round-trip, version selection, diff/tool semantics, manifest merging
 bun run typecheck
 ```
 

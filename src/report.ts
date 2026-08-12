@@ -17,20 +17,24 @@ type CaptureRow = {
   version: string
   bytes: number
   family: string
-  /** section name -> sha of its content, in document order */
+  /** section name -> its content, in document order */
   sections: Map<string, string>
   /** tool name -> sha of its full definition; null when no .tools.json was kept for this run */
   tools: Map<string, string> | null
 }
 
-/** Split a prompt into top-level markdown sections. Content before the first heading is '(intro)'. */
+/**
+ * Split a prompt into top-level markdown sections; content before the first heading is '(intro)'.
+ * Values are the section CONTENT — report.ts only compares them for equality, and diff.ts needs the
+ * text itself to show what changed.
+ */
 export function sectionsOf(promptText: string): Map<string, string> {
   const sections = new Map<string, string>()
   let name = '(intro)'
   let buffer: string[] = []
   const flush = () => {
     const content = buffer.join('\n')
-    if (content.trim().length > 0 || name !== '(intro)') sections.set(name, sha256(content).slice(0, 8))
+    if (content.trim().length > 0 || name !== '(intro)') sections.set(name, content)
   }
   for (const line of promptText.split('\n')) {
     if (line.startsWith('# ')) {

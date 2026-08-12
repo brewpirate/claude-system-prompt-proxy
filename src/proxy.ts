@@ -40,6 +40,26 @@ const RequestBody = z.looseObject({
   tools: z.array(z.unknown()).optional(),
 })
 
+/**
+ * Account and workspace integrations the harness merges into the request: `cp__` connector tools and
+ * `mcp__` (claude.ai-managed or locally configured MCP) tools. They are environment state, not CLI
+ * surface — a capture taken on an account with Outlook wired up must compare equal to one taken
+ * without it — so they are excluded from the recorded toolset. `src/clean.ts` applies the same rule
+ * retroactively to an already-captured corpus.
+ */
+export function isEnvironmentTool(name: string): boolean {
+  return name.startsWith('cp__') || name.startsWith('mcp__')
+}
+
+/** The CLI-native tools of a request: everything except environment integrations. */
+export function nativeToolsOf(tools: unknown[] | undefined): unknown[] | undefined {
+  if (tools === undefined) return undefined
+  return tools.filter(tool => {
+    const name = (tool as { name?: unknown } | null)?.name
+    return typeof name !== 'string' || !isEnvironmentTool(name)
+  })
+}
+
 const ErrorEnvelope = z.looseObject({
   error: z.looseObject({
     type: z.string().optional(),
@@ -219,6 +239,8 @@ export function startCaptureProxy(options: { port?: number } = {}): CaptureProxy
     const systemBlockBytes =
       blocks.length === 1 ? [promptBytes] : contentBlocks.map(block => Buffer.byteLength(block, 'utf8'))
 
+    const nativeTools = nativeToolsOf(parsed.tools)
+
     const candidate: PromptCandidate = {
       bodyModel: parsed.model ?? 'unknown-model',
       promptText,
@@ -228,9 +250,9 @@ export function startCaptureProxy(options: { port?: number } = {}): CaptureProxy
       ccEntrypoint,
       ccAttestation,
       ccWorkload,
-      toolsSha256: parsed.tools !== undefined ? sha256(JSON.stringify(parsed.tools)) : null,
-      toolCount: parsed.tools?.length ?? null,
-      toolsJson: parsed.tools !== undefined ? JSON.stringify(parsed.tools, null, 2) : null,
+      toolsSha256: nativeTools !== undefined ? sha256(JSON.stringify(nativeTools)) : null,
+      toolCount: nativeTools?.length ?? null,
+      toolsJson: nativeTools !== undefined ? JSON.stringify(nativeTools, null, 2) : null,
       upstream: null,
     }
     candidates.push(candidate)
