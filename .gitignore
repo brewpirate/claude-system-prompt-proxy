@@ -4,8 +4,11 @@ node_modules
 # isolated Claude Code installs made by the sweep
 .versions
 
+
+
 # scratch / local experiments
 .local
+!! .local/prompt-evolution.md
 
 # captures are data, not source — point --out somewhere deliberate if you want to commit them
 captures

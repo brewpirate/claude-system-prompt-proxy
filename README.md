@@ -183,6 +183,28 @@ sandbox — always pass a version selector. Container and host captures are byte
 `OS Version` line, which reports the container engine's kernel (measured: a 3-byte `linuxkit` vs host
 kernel difference). Captures taken all-host or all-container hash-compare cleanly; don't mix the two.
 
+## Analysing a corpus
+
+```bash
+bun run report  -m claude-opus-5     # per-version transitions: sections added/removed/rewritten, tool changes
+bun run lineage -m claude-opus-5     # which content survives across releases, and how often it is reworded
+bun run lineage -m claude-opus-5 --trace "defensive security"   # one rule's full wording history
+```
+
+`report` answers *what changed at version N*. `lineage` answers *what has persisted, and how edited* —
+a different question, and one a diff cannot reach. Content is chained across versions by word-overlap
+similarity rather than exact match, because **zero sentences survive this corpus verbatim**: the role
+line spans every version but was reworded once ("interactive CLI tool" → "interactive agent"), so exact
+matching reports nothing and the durable content hides.
+
+Flags: `--similarity` (default 0.6, the point below which two sentences are different content rather
+than one edited sentence), `--gap` (default 2, how many versions a lineage may vanish for and still
+count as the same content — the security policy genuinely reverts and returns), `--min-span`, `--top`.
+
+Caveat when reading the table: environment lines rank near the top by construction. The working
+directory appears in every version because isolation pins it, which is an artifact of the harness, not
+evidence that Anthropic considers it load-bearing.
+
 ## Development
 
 ```bash
