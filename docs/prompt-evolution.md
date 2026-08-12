@@ -53,7 +53,7 @@ it is marked [U]. Legacy tree now lives at `.local/legacy/old/` (moved out of `c
 
 ### Security policy — the one approval-gated clause [V+S]
 - Absent entirely until **(1.0.22, 1.0.32]**, then **defensive-only** ("Refuse to create, modify, or
-  improve code that may be used maliciously"); **liberalized (2.0.20, 2.0.24]** to authorized
+  improve code that may be used maliciously"); **liberalized at exactly 2.0.24** to authorized
   dual-use ("CTF challenges… Dual-use security tools require clear authorization context");
   **reverted to defensive-only at (2.1.17, 2.1.21]**; re-liberalized (2.1.21, 2.1.28] and unchanged since.
 - Only three changes in 94 versions, always wholesale swaps, always in the top ~2% of the prompt, and
@@ -66,10 +66,11 @@ it is marked [U]. Legacy tree now lives at `.local/legacy/old/` (moved out of `c
 - Added **(1.0.103, 1.0.114]** [V] — old sweep narrows to (1.0.103, 1.0.106] [U]. Text: "Prioritize
   technical accuracy and truthfulness over validating the user's beliefs… disagrees when necessary,
   even if it may not be what the user wants to hear."
-- Rewritten (2.0.24, 2.0.29]; **removed** in the 2.1.55 restructure; absent from every Harness prompt.
+- Rewritten at exactly 2.0.28; **removed** in the 2.1.55 restructure; absent from every Harness prompt.
 
 ### Proactiveness — the steerability clause, deleted [V]
-- `Proactiveness` runs 1.0.80 → 2.0.9 and is **removed (2.0.9, 2.0.13]**. Full text: "You are allowed
+- `Proactiveness` runs 1.0.80 → 2.0.10 and is **removed at exactly 2.0.11** (with the gen-1→2 cliff;
+  2.0.12 is a +1B tweak). Full text: "You are allowed
   to be proactive, but only when the user asks you to do something… **Not surprising the user with
   actions you take without asking**… if the user asks you how to approach something, you should do your
   best to answer their question first, **and not immediately jump into taking actions**."
@@ -79,15 +80,39 @@ it is marked [U]. Legacy tree now lives at `.local/legacy/old/` (moved out of `c
   to end, with the deleted text recoverable verbatim from the corpus.
 
 ### Time estimates — `Planning without timelines` → `No time estimates`
-- Added **(2.0.42, 2.0.43]**, replaced by `No time estimates` **(2.1.6, 2.1.10]**, removed at the
+- Added **exactly 2.0.43**, replaced by `No time estimates` **(2.1.6, 2.1.10]**, removed at the
   2.1.55 restructure. Two iterations, then absorption.
 
+### The anti-over-engineering doctrine — born at exactly 2.0.47 [V]
+- +1190B into `Doing tasks` in one build: "Avoid over-engineering. Only make changes that are
+  directly requested or clearly necessary… Don't add error handling, fallbacks, or validation for
+  scenarios that can't happen… Don't create helpers, utilities, or abstractions for one-time
+  operations… the right amount of complexity is the minimum needed for the current task — three
+  similar lines of code is better than a premature abstraction." Plus, same build: "NEVER propose
+  changes to code you haven't read."
+- The most-quoted modern Claude Code doctrine has an exact birthday (2.0.47, 2025-11-19), previously
+  invisible inside a stride gap. Its prohibitions later die at the Harness cliff (see the correction
+  log), completing the observe → patch → train → delete lifecycle.
+
+### 2.0.x at full resolution — what stride sampling hid [V]
+All 70 published 2.0.x versions are now captured; 27 of 69 transitions changed the prompt (39%,
+matching the corpus-wide churn rate). Events invisible to the old stride:
+- **A rollback-and-reland at (2.0.2, 2.0.8]**: the parallel-tool-call instruction ("make all
+  independent tool calls in parallel… Never use placeholders or guess missing parameters") shipped
+  at 2.0.2, was REVERTED to the older wording at 2.0.5 (byte-exact restoration, −135B prompt /
+  −1004B tools), and re-landed at 2.0.8. The only observed prompt rollback outside the security
+  policy's (2.1.17, 2.1.28] revert cycle.
+- **Tool arrivals, dated exactly**: `Skill` at 2.0.20, `EnterPlanMode` at 2.0.51 (+3685B),
+  `AgentOutputTool` at 2.0.60, `AskUserQuestion` at 2.0.71 (co-shipped with its prompt section),
+  `SlashCommand` REMOVED at 2.0.73.
+
 ### Self-documentation — `Looking up your own documentation:` [V]
-- Added **(2.0.43, 2.0.47]**, removed **(2.0.74, 2.1.0]** — lifespan ~30 versions, the shortest-lived
-  section in the corpus after `Output efficiency`.
+- Added **exactly 2.0.45**, removed **exactly 2.0.77** — the final 2.0.x build; it never reached 2.1.
+  Lifespan ~30 versions, the shortest-lived section in the corpus after `Output efficiency`.
 
 ### Question-asking / steerability — `Asking questions as you work`
-- Added **(2.0.68, 2.0.74]**, **removed** at the 2.1.55 restructure.
+- Added **exactly 2.0.71 — in the same build as the `AskUserQuestion` tool** (prompt section and its
+  tool co-shipped, one cross-channel event), **removed** at the 2.1.55 restructure.
 - [I] Directly on the quill-works axis. Added, kept ~40 versions, deleted — the steerability side has
   been tried and abandoned twice now (with `Proactiveness`).
 
@@ -176,9 +201,12 @@ What per-version resolution shows that stride sampling cannot:
   sidecar), `ScheduleWakeup` (207), `Agent` (211), `ReportFindings` gained a ≤60-char `short_summary`
   schema field (212 — UI
   features visible in tool schemas before release), `Skill` (216, 218), `Workflow` (217, 219),
-  `SendMessage` (222), `Bash` (219; 224 fable). Most tool changes apply to all models at once, but tool
-  descriptions can roll out in per-model waves (see the Bash case in the changelog-alignment section);
-  prompt changes are family-specific. The channels have different maintenance models.
+  `SendMessage` (222), `Bash` (219; 224 fable), `Workflow` (229 — "cpu cores − 2" → "available
+  CPUs − 2", fleet-wide, prompts byte-frozen; the description shadow of the changelogged
+  container-CPU fix, a third documented-as-side-effect case). Most tool changes apply to all models
+  at once, but tool descriptions can roll out in per-model waves (see the Bash case in the
+  changelog-alignment section); prompt changes are family-specific. The channels have different
+  maintenance models.
 - **Regrowth is continuous, not step-wise**: opus-5 5737B (204) → 5795 (207) → 6158 (208) → 9206+
   (219 onward). Small accumulating patches, version by version.
 
@@ -366,7 +394,7 @@ is editing.
 
 | Cliff | Shared | Bytes | Delta |
 |---|---|---|---|
-| (2.0.9, 2.0.12] | 68% | 8770 | −3636 |
+| **2.0.11** | 68% | 8770 | −3636 (Proactiveness removal build) |
 | (2.1.51, 2.1.54] | 24% | 12399 | −272 |
 | (2.1.78, 2.1.85] | 53% | 26592 | **+10608** (memory inversion) |
 | (2.1.152, **2.1.154**] | **7%** | 5410 | **−20782** (Harness rewrite) |
@@ -417,6 +445,43 @@ matching reports nothing. Chained by similarity, the most durable content is:
 The zero-edit ranking is mechanical confirmation of the ownership finding: the single most stable
 behavioural content in the corpus is the one clause with an external approval gate.
 
+## The tool channel — the majority instruction surface [V]
+
+Full-corpus tool sidecars now run 1.0.0 → 2.1.228 (every version except 2.1.202/2.1.203), which puts
+numbers on the channel the sections above mostly ignore. The prompt was never the main instruction
+surface:
+
+| Version | Prompt | Tool descriptions | Total | Prompt share |
+|---|---|---|---|---|
+| 1.0.0 | 13046B | 29788B | 42834B | 30% |
+| 2.1.152 | 26192B | 51231B | 77423B | 34% |
+| 2.1.154 | 5410B | 51627B | 57037B | **9%** |
+| 2.1.228 | 9485B | 46374B | 55859B | 17% |
+
+- **The Harness cliff was a deletion, not a migration** [V]. Across (2.1.152, 2.1.154] the prompt lost
+  20782B while tool descriptions moved **+396B**. Nothing moved into the tool channel at the cliff; the
+  channel-move ambiguity is resolved for the biggest single event in the corpus. The 20KB is genuinely
+  gone — presumed trained, now with the alternative hypothesis eliminated.
+- **The deferred-tools experiment: 2.1.69, fleet-wide, ~26 hours** [V]. 2.1.69 (published 2026-03-04
+  21:46) replaced the entire 18-tool roster with a single `ToolSearch` tool ("Search for or select
+  deferred tools to make them available for use… **MANDATORY PREREQUISITE — THIS IS A HARD
+  REQUIREMENT**… deferred tools are NOT available until you load them"), for every model at once
+  (opus-5 and sonnet-5 measured; description budget 45.5KB → 3.1KB). 2.1.70 (2026-03-06 00:09) reverted
+  it wholesale. A whole tool-architecture change shipped and rolled back within a day — invisible in
+  prompt bytes, absent from every section above, and the largest single event in either channel by
+  byte count.
+- **The tool channel's quiet cut is pinned to exactly 2.1.187** [V]: `AskUserQuestion`,
+  `EnterPlanMode` and `ExitPlanMode` removed (26 → 23 tools, −6980B of descriptions) — the
+  interactive plan-mode surface withdrawn from the sdk-cli entrypoint, the largest legitimate
+  reduction in the channel's history. The version before it, **2.1.186, added `SendMessage`**
+  (agent-to-agent messaging arrives): capability arriving and interactivity leaving in adjacent
+  builds.
+- Two attribution negatives worth recording: `served_model` snapshot ids never rotated for any model
+  across all 222 captured versions (every capture of a given model was served by the same dated
+  snapshot — cross-version diffs compare against a fixed model) [V]; and `system` block structure is
+  invariant — two blocks everywhere, billing-header block 57B → 62B at the identity transition,
+  so cache engineering happened *within* the prompt block, never by re-partitioning it [V].
+
 ## Launch signature — replication across seven launches [V]
 
 **Replicated: 7 of 7 launches change the launching model's own prompt.** Two shapes — fleet-wide
@@ -424,21 +489,53 @@ behavioural content in the corpus is the one clause with an external approval ga
 (Sonnet 4.6 at 2.1.45 moved only its own prompt). Tool churn at launch scales with significance:
 11 tools at the Opus 4.8 + lean-prompt build, 1–2 at the smaller launches.
 
-**Not replicated: the pre-launch prompt freeze.** Sample counts suggested a graded pattern, but that
-tracked capture density rather than behaviour. Controlling for coverage:
+**Split verdict: the FLEET-wide freeze is falsified; the LAUNCHING-model freeze survives 7/7.**
+Method note: all shas below are computed over kernel-line-normalized bodies (`OS Version:` line
+replaced), which removes the docker/host capture-mode artifact instead of discarding the three
+host-mode versions (2.1.96, 2.1.105, 2.1.183 — heals; naive sha comparison manufactures freeze
+breaks at exactly those points, measured: fable 2.1.104 vs 2.1.105 differed *only* in
+`…linuxkit` vs `…deb13-amd64`).
 
-| Launch | Freeze window | Captured/published | Verdict |
-|---|---|---|---|
-| Sonnet 4.6 | 2.1.42 → 2.1.44 | 2/2 | established (2 versions) |
-| Opus 4.7 | 2.1.104 → 2.1.105 | 2/2 | established (1 version) |
-| **Opus 5** | 2.1.208 → 2.1.218 | **11/11** | **established (11 versions)** |
-| Opus 4.6 | 2.1.28 → 2.1.31 | 2/4 | unproven |
-| Opus 4.8 | 2.1.142 → 2.1.152 | 3/10 | unproven |
-| Fable 5 | 2.1.154 → 2.1.165 | 4/10 | unproven |
-| Sonnet 5 | 2.1.170 → 2.1.190 | 5/16 | unproven |
+| Launch | Freeze window | Coverage | Fleet frozen | Launching model frozen |
+|---|---|---|---|---|
+| Opus 4.6 | 2.1.28 → 2.1.31 | 4/4 | yes | yes |
+| Sonnet 4.6 | 2.1.42 → 2.1.44 | 2/2 | yes | yes |
+| Opus 4.7 | 2.1.104 → 2.1.105 | 2/2 | yes (host artifact eliminated by normalization) | yes |
+| **Opus 4.8** | 2.1.142 → 2.1.152 | **10/10** | **yes — complete, all 9 transitions** | **yes** |
+| **Fable 5** | 2.1.154 → 2.1.165 | **10/10** | **NO** — all seven legacy models changed at exactly **2.1.162** | **yes — complete, all 9 transitions** (prompt text only; see below) |
+| **Sonnet 5** | 2.1.170 → 2.1.190 | **16/16** | **NO** — fable-5 changed at (2.1.170, 2.1.172] (identified below) | **yes — complete, all 15 transitions** |
+| Opus 5 | 2.1.208 → 2.1.218 | 11/11 | yes | yes |
 
-Only Opus 5's long freeze is established, and it is still n=1. To settle it: capture 2.1.143–2.1.153,
-2.1.155–2.1.169, 2.1.171–2.1.196 (24 versions).
+- **Statistical weight varies enormously and the short windows have none.** The fleet prompt is
+  unchanged across 62% of ALL adjacent transitions in the corpus (146/234), so a 1-transition
+  "freeze" (Sonnet 4.6, Opus 4.7) is what chance predicts — p≈0.62. Opus 4.6 (3 transitions)
+  p≈0.24. The freeze is now **demonstrated at two launches**: Opus 5 (10 transitions, p≈0.008)
+  and Opus 4.8 (9 transitions, p≈0.013) — jointly p≈1e-4 under the null. Fable 5's own prompt also
+  held across all 9 transitions of its window (a weaker per-model test: single-model changes are
+  rarer than fleet changes, so its null is more forgiving). Both fleet demonstrations are the two
+  *major* launches (the Harness-rewrite build and GA); the small launches have windows too short
+  to test, so "freezes precede launches" may really be "freezes precede BIG launches".
+- **The Fable-5-window break is identified, and it is not behavioral tuning** [V]: 2.1.162 removed
+  the `Glob` and `Grep` TOOLS fleet-wide (27 → 25, every model including fable-5), and the legacy
+  prompts changed only because they referenced them — "(Read, Edit, Write, ~~Glob, Grep~~)" and
+  "use \`find\` or \`grep\` via the Bash tool directly". The Harness prompts never mentioned either
+  tool, so they had nothing to edit. Two consequences: the fleet prompt-freeze break was the
+  mechanical shadow of a capability change, not a policy edit; and the launching-model "freeze" is
+  a **prompt-text freeze only** — fable-5's own toolset changed mid-window. Freeze claims are
+  claims about one channel, not about the instruction surface.
+- **The Sonnet-5-window break is also identified, and also not about the launching model** [V]:
+  (2.1.170, 2.1.172] added fable-5's **model-identity paragraph** (+696B in `Communicating with the
+  user`): "the first model in Anthropic's new Claude 5 family and part of a new Mythos-class model
+  tier that sits above Claude Opus… Claude Fable 5 and Claude Mythos 5 share the same underlying
+  model… includes additional safety measures for dual-use capabilities, while Claude Mythos 5 is
+  available without those measures to only approved organizations." Toolset identical across the
+  transition — pure prompt content, and the only positioning/marketing copy in any captured prompt.
+  Notably it lands ~6 versions AFTER fable's own launch window closed, mid-Sonnet-5-freeze: identity
+  copy follows the announcement cycle, not the release cycle. Sonnet-5's own prompt is untouched
+  across every captured transition of its window.
+- **All seven windows are now closed** — every published version of every freeze window is captured,
+  every break identified. Never published (absence from npm, not from our tree): 2.1.151, .155,
+  .164, .171, .180, .184, .188, .189, .192, .194.
 
 ## Direction signals (tracking forward)
 
@@ -450,9 +547,10 @@ Only Opus 5's long freeze is established, and it is still n=1. To settle it: cap
 3. **Migration watch**: when sonnet/haiku/opus-4-x flip to Harness family, compare their variant set
    against opus-5/fable-5 — the deltas are per-model weakness maps.
 4. **Channel-move guard**: a section disappearing may have moved to tool descriptions, system-reminders,
-   or training. Tool capture (`--keep-tools`, implemented; sidecars from 2.1.200 onward) makes
-   prompt↔tools moves checkable; earlier deletions remain ambiguous. Background/subagent prompts are a
-   third, still-uncaptured surface.
+   or training. Tool sidecars now cover the full corpus (1.0.0 → 2.1.228, minus 2.1.202/2.1.203), so
+   prompt↔tools moves are checkable for the whole history — and the biggest deletion (the Harness
+   cliff) is verified NOT to be a move (tools +396B). Background/subagent prompts remain a third,
+   still-uncaptured surface.
 5. **Ban-line watch**: the opus-5 delegation bans and the removed deletion guard are live markers — a
    future version dropping or restoring them signals training absorbed (or regressed on) the behavior.
 6. **Order-move guard**: section reordering is cache engineering, not intent [S]. Only text changes
@@ -488,3 +586,7 @@ bun run report -m claude-opus-5                        # transitions: sections A
   a version was never published (this file carried exactly that error for 2.1.202/2.1.203).
 - `judge()` verifies model identity, not content truthfulness: a 200 + model echo is necessary and
   sufficient for attribution, nothing more.
+- `cc_attestation` is a **capture-environment fingerprint, not a CLI-version signal**: in this corpus
+  it flips exactly at capture-session boundaries (every capture in the 2026-08-11 23:43–23:58 session
+  reads false; the docker sweep reads true), not at version boundaries. A mixed-mode corpus will show
+  spurious attestation "transitions"; never date a change by this field.
