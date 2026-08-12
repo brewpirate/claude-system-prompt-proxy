@@ -52,6 +52,8 @@ const Options = z
     keepInstalls: z.boolean(),
     /** Write excluded prompts (as evidence) under `_excluded/` instead of discarding them. */
     keepExcluded: z.boolean(),
+    /** Write each capture's tool definitions JSON alongside the markdown. */
+    keepTools: z.boolean(),
     force: z.boolean(),
   })
   .refine(
@@ -101,6 +103,7 @@ Models
 Output
   -o, --out <dir>         Output directory. Default ./captures
       --keep-excluded     Also write excluded prompts under _excluded/ as evidence.
+      --keep-tools        Also write each capture's tool definitions JSON alongside the .md.
       --force             Re-capture runs the manifest already records as captured.
 
 Run behaviour
@@ -130,6 +133,7 @@ export function parseOptions(argv: string[]): Options {
       cwd: { type: 'string' },
       'keep-installs': { type: 'boolean' },
       'keep-excluded': { type: 'boolean' },
+      'keep-tools': { type: 'boolean' },
       force: { type: 'boolean' },
       help: { type: 'boolean', short: 'h' },
     },
@@ -174,6 +178,7 @@ export function parseOptions(argv: string[]): Options {
     cwd: values.cwd ?? null,
     keepInstalls: values['keep-installs'] ?? false,
     keepExcluded: values['keep-excluded'] ?? false,
+    keepTools: values['keep-tools'] ?? false,
     force: values.force ?? false,
   })
 

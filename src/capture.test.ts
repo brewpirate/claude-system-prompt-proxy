@@ -14,8 +14,14 @@ function candidate(
     bodyModel: 'claude-opus-5',
     promptText: 'You are a Claude agent.',
     promptBytes: 23,
+    systemBlockBytes: [23],
     ccVersion: '2.1.223.d54',
     ccEntrypoint: 'sdk-cli',
+    ccAttestation: false,
+    ccWorkload: null,
+    toolsSha256: null,
+    toolCount: null,
+    toolsJson: null,
     upstream:
       upstream === null
         ? null

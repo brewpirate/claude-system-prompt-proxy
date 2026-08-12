@@ -15,7 +15,13 @@ const CAPTURED: RunRecord = {
   servedModel: 'claude-opus-4-5-20251101',
   ccVersion: '2.1.223.d54',
   ccEntrypoint: 'sdk-cli',
+  ccAttestation: true,
+  ccWorkload: null,
   promptBytes: 23,
+  // Array and boolean values exercise the frontmatter's JSON-literal rendering path.
+  systemBlockBytes: [61, 12345, 682],
+  toolsSha256: sha256('[]'),
+  toolCount: 18,
   promptSha256: sha256('You are a Claude agent.'),
   upstreamStatus: 200,
   exclusionReason: null,

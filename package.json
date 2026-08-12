@@ -9,6 +9,7 @@
   },
   "scripts": {
     "capture": "bun run src/index.ts",
+    "report": "bun run src/report.ts",
     "typecheck": "tsc --noEmit",
     "test": "bun test"
   },

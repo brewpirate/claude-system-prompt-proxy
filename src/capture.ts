@@ -6,6 +6,7 @@
 // composes and sends a prompt before it learns the model is unavailable. Every rejection below is a way
 // that claim can be false.
 
+import type { Subprocess } from 'bun'
 import { mkdir, rm } from 'node:fs/promises'
 import { homedir, tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -151,19 +152,37 @@ async function runCli(params: {
   await mkdir(scratchDir, { recursive: true })
 
   const { home, realCredentialsPath, seededCredentials } = await prepareScratchHome()
-  const environment: Record<string, string> = { HOME: home, ANTHROPIC_BASE_URL: params.baseUrl }
+  const environment: Record<string, string> = {
+    HOME: home,
+    ANTHROPIC_BASE_URL: params.baseUrl,
+    // Freeze runtime feature flags: GrowthBook values are fetched over nonessential traffic and are
+    // cached-may-be-stale, so a mid-run fetch could mutate prompt composition. The scratch HOME already
+    // starts each run with an empty flag cache; this stops the refill, making "baseline" exact.
+    CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1',
+    // The auto-updater/installer migration runs on first launch from a pristine HOME — which is EVERY
+    // launch here — and can mutate the very install being measured. Observed: a sweep's pinned
+    // `.versions/<v>/node_modules/.bin/claude` disappeared between two runs of the same version.
+    DISABLE_AUTOUPDATER: '1',
+  }
   for (const key of ENV_PASSTHROUGH) {
     const value = process.env[key]
     if (value !== undefined) environment[key] = value
   }
 
-  const child = Bun.spawn([params.binPath, '-p', params.options.prompt, '--model', params.model], {
-    cwd: scratchDir,
-    env: environment,
-    stdout: 'pipe',
-    stderr: 'pipe',
-    timeout: params.options.timeoutSeconds * 1000,
-  })
+  let child: Subprocess<'ignore', 'pipe', 'pipe'>
+  try {
+    child = Bun.spawn([params.binPath, '-p', params.options.prompt, '--model', params.model], {
+      cwd: scratchDir,
+      env: environment,
+      stdout: 'pipe',
+      stderr: 'pipe',
+      timeout: params.options.timeoutSeconds * 1000,
+    })
+  } catch (error) {
+    // A binary that vanished (auto-update, interrupted install) is this run's failure, not the sweep's:
+    // surface it as a normal no-prompt exclusion so the remaining (version × model) pairs still run.
+    return { output: `could not launch ${params.binPath}: ${error instanceof Error ? error.message : String(error)}`, timedOut: false }
+  }
   const [stdout, stderr] = await Promise.all([new Response(child.stdout).text(), new Response(child.stderr).text()])
   await child.exited
 
@@ -219,7 +238,12 @@ export async function captureOne(params: {
       servedModel: null,
       ccVersion: null,
       ccEntrypoint: null,
+      ccAttestation: null,
+      ccWorkload: null,
       promptBytes: 0,
+      systemBlockBytes: null,
+      toolsSha256: null,
+      toolCount: null,
       promptSha256: null,
       upstreamStatus: null,
       exclusionReason: 'no-prompt-captured',
@@ -242,7 +266,12 @@ export async function captureOne(params: {
     servedModel: candidate.upstream?.servedModel ?? null,
     ccVersion: candidate.ccVersion,
     ccEntrypoint: candidate.ccEntrypoint,
+    ccAttestation: candidate.ccAttestation,
+    ccWorkload: candidate.ccWorkload,
     promptBytes: candidate.promptBytes,
+    systemBlockBytes: candidate.systemBlockBytes,
+    toolsSha256: candidate.toolsSha256,
+    toolCount: candidate.toolCount,
     promptSha256: sha256(candidate.promptText),
     upstreamStatus: candidate.upstream?.status ?? null,
     exclusionReason: verdict?.reason ?? null,
@@ -254,6 +283,11 @@ export async function captureOne(params: {
     const absolutePath = join(options.outDir, relativePath)
     await mkdir(dirname(absolutePath), { recursive: true })
     await Bun.write(absolutePath, renderCapture(record, candidate.promptText))
+    if (options.keepTools && candidate.toolsJson !== null) {
+      // Alongside the capture, same basename: the tool definitions are the other instruction channel
+      // of the same request, and tools_sha256 in the frontmatter binds the two files together.
+      await Bun.write(absolutePath.replace(/\.md$/, '.tools.json'), `${candidate.toolsJson}\n`)
+    }
   }
 
   const aliasNote = model.startsWith('claude-') || candidate.bodyModel === model ? '' : ` (alias → ${candidate.bodyModel})`

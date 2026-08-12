@@ -45,6 +45,19 @@ export const RunRecord = z.strictObject({
   /** `cc_entrypoint` (`cli`, `sdk-cli`, …). Prompts from different entrypoints are NOT comparable. */
   ccEntrypoint: z.string().min(1).nullable(),
   promptBytes: z.number().int().nonnegative(),
+  /**
+   * Byte length of each system block as sent, billing header excluded. Preserves the wire partition
+   * (prefix / static / dynamic) that the flattened body erases. Null on records from older tool
+   * versions and on runs where nothing was sent.
+   */
+  systemBlockBytes: z.array(z.number().int().nonnegative()).nullable().default(null),
+  /** SHA-256 of the request's tool definitions JSON — the second instruction channel. */
+  toolsSha256: z.string().length(64).nullable().default(null),
+  toolCount: z.number().int().nonnegative().nullable().default(null),
+  /** True when the billing header carried a `cch=` attestation token (NATIVE_CLIENT_ATTESTATION). */
+  ccAttestation: z.boolean().nullable().default(null),
+  /** `cc_workload` from the billing header, when present. */
+  ccWorkload: z.string().min(1).nullable().default(null),
   /** SHA-256 of the prompt body, so an unchanged prompt is provable without a diff. */
   promptSha256: z.string().length(64).nullable(),
   /** HTTP status of the request that carried the prompt. 0 means the request never left the proxy. */

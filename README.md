@@ -41,6 +41,7 @@ selector only when you want a different one; at most one may be given.
 | `-m, --model <id>` | see `--help` | Model to capture. Repeatable or comma-separated. |
 | `-o, --out <dir>` | `./captures` | Output directory. |
 | `--keep-excluded` | off | Also write excluded prompts under `_excluded/` as evidence. |
+| `--keep-tools` | off | Also write each capture's tool definitions JSON alongside the `.md`. |
 | `--force` | off | Re-capture runs already recorded as captured. |
 | `--cwd <dir>` | a fixed empty temp dir | Working directory for the CLI run. |
 
@@ -82,7 +83,11 @@ You are a Claude agent, built on Anthropic's Claude Agent SDK.
 
 `requested_model` is what you asked for; `model_id` is what the CLI actually sent (they differ when you
 pass an alias like `opus`); `served_model` is what the API reported serving. `cc_version` is the harness's
-own build string, which is finer-grained than the npm version.
+own build string, which is finer-grained than the npm version. `system_block_bytes` preserves the wire
+partition (the `system` field is an array of blocks; the body flattens it), `tools_sha256` / `tool_count`
+fingerprint the request's tool definitions — the second instruction channel — and `cc_attestation` /
+`cc_workload` record extra billing-header markers (an attestation token appearing is the early warning
+that base-URL interception may become server-verified).
 
 ## Exclusions
 
@@ -152,7 +157,9 @@ Every run is therefore isolated on three fronts:
 - **Environment allowlist** — the CLI child inherits nothing except `PATH`, `TERM`, locale, and the
   `ANTHROPIC_API_KEY` / `ANTHROPIC_AUTH_TOKEN` auth variables. Stray `ANTHROPIC_*` / `CLAUDE_*` variables
   cannot alter the composed prompt, and the nested-session markers that make newer CLIs refuse to start
-  inside another Claude Code session are never present.
+  inside another Claude Code session are never present. `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1` is
+  always set, so runtime feature flags cannot be fetched mid-run — combined with the empty flag cache in
+  the scratch HOME, flag-gated sections are structurally absent and "baseline" is exact.
 
 Isolation is checked, not assumed: if a captured prompt still contains the real home path or a
 `gitStatus:` block, the run summary carries a WARNING — that means a CLI version found a route to host

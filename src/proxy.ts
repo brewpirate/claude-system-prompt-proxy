@@ -11,6 +11,7 @@
 // only place that truth lives, so the proxy tees it and records the verdict alongside the prompt.
 
 import { z } from 'zod'
+import { sha256 } from './markdown.ts'
 
 const UPSTREAM_ORIGIN = 'https://api.anthropic.com'
 const MESSAGES_PATHNAME = '/v1/messages'
@@ -36,6 +37,7 @@ const SystemBlock = z.union([z.string(), z.looseObject({ text: z.string().option
 const RequestBody = z.looseObject({
   model: z.string().optional(),
   system: z.union([z.string(), z.array(SystemBlock)]).optional(),
+  tools: z.array(z.unknown()).optional(),
 })
 
 const ErrorEnvelope = z.looseObject({
@@ -62,8 +64,23 @@ export type PromptCandidate = {
   bodyModel: string
   promptText: string
   promptBytes: number
+  /**
+   * Byte length of each system block as sent, billing header excluded. The wire `system` is an array
+   * (prefix / static / dynamic per the harness's cache scoping); the flattened promptText erases that
+   * partition, so it is preserved here.
+   */
+  systemBlockBytes: number[]
   ccVersion: string | null
   ccEntrypoint: string | null
+  /** True when the billing header carried a `cch=` attestation token (NATIVE_CLIENT_ATTESTATION). */
+  ccAttestation: boolean | null
+  /** `cc_workload` from the billing header, when present. */
+  ccWorkload: string | null
+  /** SHA-256 of the request's tool definitions JSON — the second instruction channel. */
+  toolsSha256: string | null
+  toolCount: number | null
+  /** Pretty-printed tool definitions, written alongside the capture with --keep-tools. */
+  toolsJson: string | null
   upstream: UpstreamOutcome | null
 }
 
@@ -84,29 +101,35 @@ export type CaptureProxy = {
   stop(): Promise<void>
 }
 
-/** The `system` field is a string or an array of content blocks; flatten both so captures diff cleanly. */
-function systemFieldToText(systemField: z.infer<typeof RequestBody>['system']): string {
-  if (typeof systemField === 'string') return systemField
+/** The `system` field is a string or an array of content blocks; normalise both to a list of texts. */
+function systemBlocksOf(systemField: z.infer<typeof RequestBody>['system']): string[] {
+  if (typeof systemField === 'string') return [systemField]
   if (Array.isArray(systemField)) {
-    return systemField.map(block => (typeof block === 'string' ? block : (block.text ?? ''))).join('\n')
+    return systemField.map(block => (typeof block === 'string' ? block : (block.text ?? '')))
   }
-  return ''
+  return []
 }
 
-/** Split the leading billing-header line off the prompt and pull cc_version / cc_entrypoint out of it. */
+/** Split the leading billing-header line off the prompt and pull its attribution fields out. */
 function splitBillingHeader(systemText: string): {
   ccVersion: string | null
   ccEntrypoint: string | null
+  ccAttestation: boolean | null
+  ccWorkload: string | null
   promptText: string
 } {
   const firstLineEnd = systemText.indexOf('\n')
   const firstLine = firstLineEnd === -1 ? systemText : systemText.slice(0, firstLineEnd)
   if (!firstLine.startsWith(BILLING_HEADER_PREFIX)) {
-    return { ccVersion: null, ccEntrypoint: null, promptText: systemText }
+    return { ccVersion: null, ccEntrypoint: null, ccAttestation: null, ccWorkload: null, promptText: systemText }
   }
   return {
     ccVersion: firstLine.match(/cc_version=([^;\s]+)/)?.[1] ?? null,
     ccEntrypoint: firstLine.match(/cc_entrypoint=([^;\s]+)/)?.[1] ?? null,
+    // The attestation token is a body-hash the CLI's HTTP stack injects; its arrival is the early
+    // warning that base-URL interception may one day be server-verified. Recorded, never parsed.
+    ccAttestation: /(?:^|[;\s])cch=/.test(firstLine),
+    ccWorkload: firstLine.match(/cc_workload=([^;\s]+)/)?.[1] ?? null,
     promptText: firstLineEnd === -1 ? '' : systemText.slice(firstLineEnd + 1),
   }
 }
@@ -184,15 +207,30 @@ export function startCaptureProxy(options: { port?: number } = {}): CaptureProxy
     } catch {
       return null
     }
-    const { ccVersion, ccEntrypoint, promptText } = splitBillingHeader(systemFieldToText(parsed.system))
+    const blocks = systemBlocksOf(parsed.system)
+    const { ccVersion, ccEntrypoint, ccAttestation, ccWorkload, promptText } = splitBillingHeader(blocks.join('\n'))
     // Warmups carry no system field; they are not the harness prompt and must not shadow it.
     if (promptText.trim().length === 0) return null
+
+    const promptBytes = Buffer.byteLength(promptText, 'utf8')
+    // Newer CLIs send the billing header as its own block; older ones inline it as the first line of a
+    // single string block. Either way the recorded partition covers prompt content only.
+    const contentBlocks = blocks.filter(block => !block.startsWith(BILLING_HEADER_PREFIX))
+    const systemBlockBytes =
+      blocks.length === 1 ? [promptBytes] : contentBlocks.map(block => Buffer.byteLength(block, 'utf8'))
+
     const candidate: PromptCandidate = {
       bodyModel: parsed.model ?? 'unknown-model',
       promptText,
-      promptBytes: Buffer.byteLength(promptText, 'utf8'),
+      promptBytes,
+      systemBlockBytes,
       ccVersion,
       ccEntrypoint,
+      ccAttestation,
+      ccWorkload,
+      toolsSha256: parsed.tools !== undefined ? sha256(JSON.stringify(parsed.tools)) : null,
+      toolCount: parsed.tools?.length ?? null,
+      toolsJson: parsed.tools !== undefined ? JSON.stringify(parsed.tools, null, 2) : null,
       upstream: null,
     }
     candidates.push(candidate)
