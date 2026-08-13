@@ -215,9 +215,10 @@ async function inspectResponse(stream: ReadableStream<Uint8Array>, status: numbe
   }
 }
 
-export function startCaptureProxy(options: { port?: number } = {}): CaptureProxy {
+export function startCaptureProxy(options: { port?: number; log?: (message: string) => void } = {}): CaptureProxy {
   const candidates: PromptCandidate[] = []
   const pendingInspections = new Set<Promise<void>>()
+  const log = options.log ?? (() => {})
   let sawMessages = false
 
   function recordCandidate(requestBody: ArrayBuffer): PromptCandidate | null {
@@ -256,6 +257,7 @@ export function startCaptureProxy(options: { port?: number } = {}): CaptureProxy
       upstream: null,
     }
     candidates.push(candidate)
+    log(`proxy: recorded candidate #${candidates.length} model=${candidate.bodyModel} prompt=${candidate.promptBytes}B tools=${candidate.toolCount ?? '?'}`)
     return candidate
   }
 
@@ -327,6 +329,7 @@ export function startCaptureProxy(options: { port?: number } = {}): CaptureProxy
       const inspection = inspectResponse(toInspector, upstream.status)
         .then(outcome => {
           recorded.upstream = outcome
+          log(`proxy: upstream settled status=${outcome.status} served=${outcome.servedModel ?? '?'} for ${recorded.promptBytes}B candidate`)
         })
         .catch(() => {
           recorded.upstream = {

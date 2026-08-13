@@ -54,6 +54,8 @@ const Options = z
     keepExcluded: z.boolean(),
     /** Write each capture's tool definitions JSON alongside the markdown. */
     keepTools: z.boolean(),
+    /** Timestamped stderr logging of every capture phase — for diagnosing where a run's time goes. */
+    debug: z.boolean(),
     /**
      * Drive the interactive TUI (cc_entrypoint=cli) via tmux instead of `-p` (sdk-cli). The two
      * entrypoints compose DIFFERENT prompts, so interactive captures default to their own output
@@ -111,6 +113,7 @@ Output
       --keep-excluded     Also write excluded prompts under _excluded/ as evidence.
       --keep-tools        Also write each capture's tool definitions JSON alongside the .md.
       --force             Re-capture runs the manifest already records as captured.
+      --debug             Timestamped phase logging (install, proxy, TUI state machine, upstream).
 
 Entrypoint
       --interactive       Capture the interactive TUI (cc_entrypoint=cli) via tmux instead of -p
@@ -146,6 +149,7 @@ export function parseOptions(argv: string[]): Options {
       'keep-excluded': { type: 'boolean' },
       'keep-tools': { type: 'boolean' },
       interactive: { type: 'boolean' },
+      debug: { type: 'boolean' },
       force: { type: 'boolean' },
       help: { type: 'boolean', short: 'h' },
     },
@@ -194,6 +198,7 @@ export function parseOptions(argv: string[]): Options {
     keepExcluded: values['keep-excluded'] ?? false,
     keepTools: values['keep-tools'] ?? false,
     interactive: values.interactive ?? false,
+    debug: values.debug ?? false,
     force: values.force ?? false,
   })
 
