@@ -364,6 +364,7 @@ async function runCliInteractive(params: {
   let sentMessageAt = 0
   let firstSentAt = 0
   let submitAttempts = 0
+  let sameScreenAnswers = 0
   let lastPane = ''
   let lastAnswered = ''
   let lastActionAt = 0
@@ -467,8 +468,27 @@ async function runCliInteractive(params: {
             lastAnswered = pane
           }
         } else {
-          sendEnter()
-          params.debug(`interactive: answered ${rule.name} (Enter)`)
+          // A dialog whose screen never advances despite answers is a loop, not a race (observed:
+          // 1.0.3's trust dialog ignoring Enter 15 times). Escalate to option-select ('1' + Enter —
+          // old TUIs pick options by number), then bail with the screen so the fix is one rule edit.
+          sameScreenAnswers = pane === lastAnswered ? sameScreenAnswers + 1 : 1
+          if (sameScreenAnswers >= 8) {
+            params.debug(`interactive: bailing — ${rule.name} answered ${sameScreenAnswers} times without the screen advancing`)
+            return {
+              output: `dialog loop on ${rule.name}:\n${condensePane(pane)}`,
+              timedOut: false,
+              cause: `dialog loop: ${rule.name} answered ${sameScreenAnswers} times without the screen advancing — this build wants a different keystroke (screen quoted in this detail)`,
+            }
+          }
+          if (sameScreenAnswers >= 3) {
+            Bun.spawnSync(['tmux', 'send-keys', '-t', session, '-l', '1'])
+            await Bun.sleep(150)
+            sendEnter()
+            params.debug(`interactive: ${rule.name} unmoved after ${sameScreenAnswers - 1} answers — escalated to option-select ('1' + Enter)`)
+          } else {
+            sendEnter()
+            params.debug(`interactive: answered ${rule.name} (Enter)`)
+          }
           lastAnswered = pane
         }
       }
