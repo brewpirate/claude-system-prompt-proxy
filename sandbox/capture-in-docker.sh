@@ -17,8 +17,8 @@ docker build -q -t "$IMAGE" sandbox >/dev/null
 # rw mount: an OAuth refresh inside the container must reach the real file, or the next real session
 # would be left holding a rotated-out token. The tool only writes it back if the content changed.
 CRED_MOUNT=()
-# CREDENTIALS="$HOME/.claude/.credentials.json"
-CREDENTIALS="$HOME/.claude-alt/.credentials.json"
+CREDENTIALS="$HOME/.claude/.credentials.json"
+# CREDENTIALS="$HOME/.claude-alt/.credentials.json"
 if [[ -f "$CREDENTIALS" ]]; then
   CRED_MOUNT=(-v "$CREDENTIALS":/home/capture/.claude/.credentials.json)
 fi
