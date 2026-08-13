@@ -510,6 +510,15 @@ surface:
   snapshot — cross-version diffs compare against a fixed model) [V]; and `system` block structure is
   invariant — two blocks everywhere, billing-header block 57B → 62B at the identity transition,
   so cache engineering happened *within* the prompt block, never by re-partitioning it [V].
+- **The two-products split extends into the tool channel** [V, research.db tool surface]: the seven
+  legacy models' Bash description carries "NEVER run destructive git commands" (99 lines); all three
+  Harness models run a 14-line Bash with no destructive-git guard — the same lean-tier pattern as the
+  system prompt's deletion guard, in the channel carrying ~8× more text. Per-tool holes for opus-5
+  (`absent … tool`): `Agent` lacks the never-fabricate-pending-results block its siblings carry;
+  `Bash` lacks the amend and cwd rules. The trained-not-told hypothesis now has to cover tool
+  descriptions too, and the lean tier's tool text shrank in the same proportion as its prompt.
+- Instrument note, measured: `WaitForMcpServers` appears in 11 of 4,760 sidecars, ten of them one
+  model at scattered versions — a startup race, excluded from the corpus index, never a feature.
 
 ## Launch signature — replication across seven launches [V]
 

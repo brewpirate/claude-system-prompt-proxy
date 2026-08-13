@@ -16,6 +16,7 @@
     "clean": "bun run src/clean.ts",
     "diff": "bun run src/diff.ts",
     "doctor": "bun run src/doctor.ts",
+    "models": "bun run src/models.ts",
     "typecheck": "tsc --noEmit",
     "test": "bun test"
   },
