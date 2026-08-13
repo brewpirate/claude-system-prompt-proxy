@@ -344,6 +344,7 @@ async function runCliInteractive(params: {
       // A login screen is unwinnable headless (option 1 opens a browser). Bail with the diagnostic
       // instead of burning the whole timeout; the fix is identity seeding, not waiting.
       if (/select login method|claude account with subscription/i.test(pane)) {
+        params.debug('interactive: login screen — seeded credentials not picked up this launch (a retry usually wins the race); bailing')
         return { output: `login screen despite seeded credentials:\n${pane}`, timedOut: false }
       }
 
