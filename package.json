@@ -20,6 +20,7 @@
     "models": "bun run src/models.ts",
     "version-docs": "bun run src/version-docs.ts",
     "corrections": "bun run src/corrections.ts",
+    "tool-docs": "bun run src/tool-docs.ts",
     "typecheck": "tsc --noEmit",
     "test": "bun test"
   },
