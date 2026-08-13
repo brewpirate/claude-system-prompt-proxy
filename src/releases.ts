@@ -17,6 +17,7 @@ import { compareVersions } from './versions.ts'
 
 const GITHUB_REPO = 'anthropics/claude-code'
 const OUTPUT_PATH = new URL('../docs/releases.md', import.meta.url).pathname
+const VERSIONS_JSON_PATH = new URL('../corpus/versions.json', import.meta.url).pathname
 
 const RegistryMeta = z.looseObject({
   // `time` maps every version to its publish instant, plus bookkeeping keys `created` and `modified`.
@@ -133,7 +134,13 @@ async function main(): Promise<void> {
   }
 
   await Bun.write(OUTPUT_PATH, `${lines.join('\n')}\n`)
-  process.stderr.write(`releases: wrote ${releases.length} versions to ${OUTPUT_PATH}\n`)
+
+  // Same registry fetch, second output: the version→date map every other generator reads
+  // (models, version-docs, corrections). This is its only generator — before this it was made by hand.
+  const dateMap: Record<string, string> = {}
+  for (const [version, publishedAt] of releases) dateMap[version] = publishedAt.slice(0, 10)
+  await Bun.write(VERSIONS_JSON_PATH, `${JSON.stringify(dateMap, null, 2)}\n`)
+  process.stderr.write(`releases: wrote ${releases.length} versions to ${OUTPUT_PATH} and ${VERSIONS_JSON_PATH}\n`)
 }
 
 main().catch((error: unknown) => {

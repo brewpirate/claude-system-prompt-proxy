@@ -11,7 +11,7 @@ Generated 2026-08-13 by `bun run models` — regenerate, don't edit. Spine: sdk-
 
 ## Entrypoint comparison — interactive (cli) vs headless (sdk-cli)
 
-86 versions captured in both trees (2.1.0 → 2.1.229), grouped into runs by family pair and section divergence:
+92 versions captured in both trees (2.1.0 → 2.1.229), grouped into runs by family pair and section divergence:
 
 | versions | dates | family cli / sdk | cli-only sections | sdk-only sections | Δ bytes (cli−sdk) |
 | --- | --- | --- | --- | --- | --- |
@@ -21,6 +21,8 @@ Generated 2026-08-13 by `bun run models` — regenerate, don't edit. Spine: sdk-
 | 2.1.154 – 2.1.229 | 2026-05-28 → 2026-08-12 | harness / harness | — | — | +253 |
 
 **Parity verdict at 2.1.229: no doctrinal divergence.** Section sets identical; Δ +253B is the known surface delta (identity line, `!`-prefix tip, shell fact).
+
+Interactive holes — honest exclusions, not gaps: 1.0.0 (model-remapped → claude-3-5-haiku-20241022).
 
 ## Prompt timeline
 
