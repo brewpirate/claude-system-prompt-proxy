@@ -106,6 +106,7 @@ function treeChanges(previous: TreeState | null, current: TreeState): {
   const promptChanged: string[] = []
   const lines: string[] = []
   const toolNamesTouched = new Set<string>()
+  const bySignature = new Map<string, string[]>()
   if (previous === null) return { promptChanged, lines, toolNamesTouched }
 
   for (const [model, state] of [...current.entries()].sort(([a], [b]) => a.localeCompare(b))) {
@@ -146,7 +147,25 @@ function treeChanges(previous: TreeState | null, current: TreeState): {
       if (toolPieces.length > 0) parts.push(`tools ${toolPieces.join(' ')}`)
     }
 
-    if (parts.length > 0) lines.push(`- \`${model}\`: ${parts.join(' · ')}`)
+    if (parts.length > 0) {
+      const signature = parts.join(' · ')
+      const group = bySignature.get(signature) ?? []
+      group.push(model)
+      bySignature.set(signature, group)
+    }
+  }
+
+  // Fleet-wide changes collapse to one line; the distinct model is the news, not the repetition
+  // (measured: the GA doc rendered 18 identical rows before this, burying the one launch patch).
+  const total = current.size
+  for (const [signature, group] of [...bySignature.entries()].sort((a, b) => b[1].length - a[1].length)) {
+    if (group.length === total) lines.push(`- **all ${total} models**: ${signature}`)
+    else if (group.length > total / 2) {
+      const except = [...current.keys()].filter(model => !group.includes(model)).sort()
+      lines.push(`- **${group.length} models** (all except ${except.map(m => `\`${m}\``).join(', ')}): ${signature}`)
+    } else {
+      lines.push(`- ${group.map(m => `\`${m}\``).join(', ')}: ${signature}`)
+    }
   }
   return { promptChanged, lines, toolNamesTouched }
 }
@@ -179,6 +198,13 @@ async function main(): Promise<void> {
   let previousCliVersion: string | null = null
   let written = 0
 
+  const indexRows: {
+    version: string
+    date: string | null
+    promptChanged: number
+    tools: string[]
+    launch: string | null
+  }[] = []
   for (const [index, version] of versions.entries()) {
     const sdk = await loadTreeVersion(sdkTree, version)
     if (sdk === null) continue
@@ -217,7 +243,10 @@ async function main(): Promise<void> {
       // At-a-glance + the per-version silence metric.
       const measuredTools = new Set([...sdkChanges.toolNamesTouched, ...(cliChanges?.toolNamesTouched ?? [])])
       const changelogText = entries.join('\n')
-      const promptMentioned = /system prompt|prompt/i.test(changelogText)
+      // "system prompt" LITERAL only: bare /prompt/ matches "permission prompt" and "input prompt"
+      // bullets, which minted 51 false "possibly mentioned" verdicts — the exact class of error this
+      // metric exists to expose in others.
+      const promptMentioned = /system prompt/i.test(changelogText)
       const toolsMentioned = [...measuredTools].filter(name =>
         new RegExp(`\\b${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`).test(changelogText),
       )
@@ -227,7 +256,7 @@ async function main(): Promise<void> {
       lines.push(`- tools touched: ${measuredTools.size > 0 ? [...measuredTools].sort().join(', ') : 'none'}`)
       lines.push(
         `- changelog coverage: ${entries.length} entries; ` +
-          `prompt changes ${measuredPrompt > 0 ? (promptMentioned ? 'possibly mentioned' : '**not mentioned**') : 'n/a'}; ` +
+          `prompt changes ${measuredPrompt > 0 ? (promptMentioned ? 'mentioned ("system prompt" appears)' : '**not mentioned**') : 'n/a'}; ` +
           `tools mentioned by name: ${measuredTools.size === 0 ? 'n/a' : toolsMentioned.length > 0 ? toolsMentioned.join(', ') : `**0 of ${measuredTools.size}**`}`,
       )
       lines.push('')
@@ -274,11 +303,40 @@ async function main(): Promise<void> {
       written += 1
     }
 
+    indexRows.push({
+      version,
+      date: dates[version] ?? null,
+      promptChanged: sdkChanges.promptChanged.length,
+      tools: [...sdkChanges.toolNamesTouched].sort(),
+      launch: LAUNCH_BUILDS[version] ?? null,
+    })
+
     previousSdk = sdk
     if (cli !== null) {
       previousCli = cli
       previousCliVersion = version
     }
+  }
+
+  // The index is what makes 389 files navigable: 172 are quiet, and nobody should click through
+  // them to find that out. Newest first — the recent releases are the ones people come for.
+  if (only === null) {
+    const indexLines = [
+      '# Version docs',
+      '',
+      'One doc per captured CLI version. **changes** counts models whose sdk prompt changed at that',
+      'version; quiet rows are releases that shipped no instruction changes at all.',
+      '',
+      '| version | published | prompt changes | tools touched | launch |',
+      '| --- | --- | ---: | --- | --- |',
+    ]
+    for (const row of [...indexRows].reverse()) {
+      const marker = row.promptChanged > 0 || row.tools.length > 0 ? `**[${row.version}](${row.version}.md)**` : `[${row.version}](${row.version}.md)`
+      indexLines.push(
+        `| ${marker} | ${row.date ?? '—'} | ${row.promptChanged > 0 ? row.promptChanged : ''} | ${row.tools.join(', ')} | ${row.launch ?? ''} |`,
+      )
+    }
+    await Bun.write(join(OUTPUT_DIR, 'README.md'), `${indexLines.join('\n')}\n`)
   }
 
   process.stderr.write(`version-docs: wrote ${written} docs to ${OUTPUT_DIR}\n`)
