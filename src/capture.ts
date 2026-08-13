@@ -362,6 +362,8 @@ async function runCliInteractive(params: {
   const deadline = Date.now() + params.options.timeoutSeconds * 1000
   let sentMessage = false
   let sentMessageAt = 0
+  let firstSentAt = 0
+  let submitAttempts = 0
   let lastPane = ''
   let lastAnswered = ''
   let lastActionAt = 0
@@ -406,16 +408,16 @@ async function runCliInteractive(params: {
         lastHeartbeat = Date.now()
       }
 
-      // Prompt-less stall bail. The system prompt travels in the REQUEST, so once the real turn fires
-      // the candidate appears instantly — it is not response-latency-dependent. Traffic flowing for
-      // 30s after submission with every request prompt-less means the real turn is never coming
-      // (observed: a 2.0.0-era TUI spinning forever on a model its catalog doesn't know).
-      if (sentMessage && params.progressed() && !params.hasCandidate() && Date.now() - sentMessageAt > 30_000) {
-        params.debug(`interactive: bailing — ${params.requestCount()} requests in 30s, none carrying a system prompt`)
+      // Prompt-less stall bail, on the FIRST-submit clock (resend resets sentMessageAt, so it cannot
+      // time this). The system prompt travels in the REQUEST: once a real submit takes, the candidate
+      // appears within ~200ms. 30s past the first submit with Enter re-pressed every 10s and still no
+      // candidate means this launch will not produce one.
+      if (sentMessage && params.progressed() && !params.hasCandidate() && firstSentAt > 0 && Date.now() - firstSentAt > 30_000) {
+        params.debug(`interactive: bailing — ${params.requestCount()} requests in 30s since first submit, none carrying a system prompt, ${submitAttempts} submit attempt(s)`)
         return {
           output: `stalled after submit:\n${condensePane(lastPane)}`,
           timedOut: false,
-          cause: `prompt-less stall: ${params.requestCount()} request(s) within 30s of submit, none carrying a system prompt (era-unknown model spinner; a retry may win the catalog race)`,
+          cause: `prompt-less stall: ${params.requestCount()} request(s) and ${submitAttempts} submit attempt(s) within 30s of first submit, none carrying a system prompt`,
         }
       }
 
@@ -452,10 +454,16 @@ async function runCliInteractive(params: {
         if (rule.name === 'input box') {
           if (!sentMessage) {
             Bun.spawnSync(['tmux', 'send-keys', '-t', session, '-l', params.options.prompt])
+            // Settle before Enter: a keystroke burst flowing straight into Enter trips old TUIs'
+            // paste heuristics, which turn the Enter into a literal newline instead of a submit
+            // (measured: 2.0.x stalls whose bail screen still showed the message in the input box).
+            await Bun.sleep(300)
             sendEnter()
             params.debug('interactive: input box detected — elicitation message typed and submitted')
             sentMessage = true
             sentMessageAt = Date.now()
+            if (firstSentAt === 0) firstSentAt = Date.now()
+            submitAttempts += 1
             lastAnswered = pane
           }
         } else {
@@ -465,15 +473,19 @@ async function runCliInteractive(params: {
         }
       }
 
-      // Send-verify-resend: typed text can sit unsubmitted when the Enter raced a repaint (observed:
-      // the elicitation message idle in the input box for 120s). If nothing reached the proxy well
-      // after sending, re-submit; if the text itself is gone, retype from scratch.
-      if (sentMessage && !params.progressed() && Date.now() - sentMessageAt > 10_000) {
+      // Send-verify-resend: typed text can sit unsubmitted when the Enter raced a repaint or was
+      // eaten by paste heuristics. The signal for "the submit took" is a CANDIDATE (the system prompt
+      // travels in the request, arriving within ~200ms of a real submit) — NOT proxy traffic:
+      // 2.0.x-era CLIs fire a promptless warmup request at boot, which defused the old traffic-based
+      // gate and let a swallowed Enter sit for the whole timeout. Re-pressing Enter on an already
+      // submitted (empty) input box is a no-op, so retrying is safe in every state.
+      if (sentMessage && !params.hasCandidate() && Date.now() - sentMessageAt > 10_000) {
         if (pane.includes(params.options.prompt.slice(0, 24))) {
-          params.debug('interactive: message visible but unsubmitted after 10s — re-pressing Enter')
+          params.debug('interactive: no prompt-bearing request 10s after submit and message still on screen — re-pressing Enter')
           sendEnter()
+          submitAttempts += 1
         } else {
-          params.debug('interactive: message vanished without reaching the proxy — will retype')
+          params.debug('interactive: no prompt-bearing request 10s after submit and message gone — will retype')
           sentMessage = false
         }
         sentMessageAt = Date.now()
