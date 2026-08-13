@@ -3,7 +3,7 @@
 // produced on demand against the live API, so they are pinned here.
 
 import { describe, expect, test } from 'bun:test'
-import { contaminationMarkers, judge } from './capture.ts'
+import { contaminationMarkers, judge, classifyScreen, condensePane } from './capture.ts'
 import type { PromptCandidate, UpstreamOutcome } from './proxy.ts'
 
 function candidate(
@@ -124,5 +124,31 @@ describe('contaminationMarkers', () => {
     expect(contaminationMarkers('memory at /home/user/.claude/projects/x', '/home/user')).toHaveLength(1)
     expect(contaminationMarkers('gitStatus: This is the git status', '/home/user')).toHaveLength(1)
     expect(contaminationMarkers('a clean prompt at /tmp/system-prompt-capture-home', '/home/user')).toHaveLength(0)
+  })
+})
+
+describe('screen rules', () => {
+  test('login outranks trust and onboarding wording sharing a screen', () => {
+    const welcome = 'Welcome to Claude Code\nSelect login method:\n1. Claude account with subscription\nEnter to confirm'
+    expect(classifyScreen(welcome)?.name).toBe('login screen')
+    expect(classifyScreen(welcome)?.response).toBe('bail')
+  })
+
+  test('classifies the known dialogs and the input box', () => {
+    expect(classifyScreen('Do you trust the files in this folder?\n1. Yes, proceed')?.name).toBe('trust dialog')
+    expect(classifyScreen('Choose the text style that looks best with your terminal')?.name).toBe('onboarding/theme dialog')
+    expect(classifyScreen('╭──╮\n│ > │\n? for shortcuts')?.name).toBe('input box')
+  })
+
+  test('an unknown screen classifies as null — the bail-and-log path', () => {
+    expect(classifyScreen('Some brand new dialog nobody has seen before')).toBeNull()
+  })
+
+  test('condensePane keeps content and drops borders so the diagnostic tail is substance', () => {
+    const pane = '╭────────╮\n│        │\n  Select login method:  \n────────\n\n  1. Claude account\n╰────────╯'
+    const condensed = condensePane(pane)
+    expect(condensed).toContain('Select login method:')
+    expect(condensed).toContain('1. Claude account')
+    expect(condensed).not.toMatch(/^[─│╭╮╰╯]+$/m)
   })
 })

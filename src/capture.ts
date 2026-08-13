@@ -79,6 +79,48 @@ export function judge(candidate: PromptCandidate, requestedModel: string): Verdi
   return null
 }
 
+/**
+ * The interactive driver's screen-expectation table. Every screen the TUI can show is either KNOWN
+ * (matched by a rule here) or a fast bail that logs the screen — never a silent 120s timeout. The
+ * maintenance loop across 389 versions of TUI variation: a run bails with 'unrecognized screen', the
+ * exclusion detail contains the screen verbatim, and handling it is one new row here.
+ *
+ * Order matters: first match wins, and login text can share a screen with trust/onboarding wording.
+ */
+export type ScreenRule = {
+  name: string
+  pattern: RegExp
+  /** `answer` presses Enter (input box is special-cased by the driver); `bail` ends the run. */
+  response: 'answer' | 'bail'
+}
+export const SCREEN_RULES: ScreenRule[] = [
+  { name: 'login screen', pattern: /select login method|claude account with subscription/i, response: 'bail' },
+  { name: 'trust dialog', pattern: /do you trust the files|trust this folder|yes, proceed/i, response: 'answer' },
+  {
+    name: 'onboarding/theme dialog',
+    pattern: /choose the text style|looks best with your|press enter to continue|enter to confirm/i,
+    response: 'answer',
+  },
+  { name: 'input box', pattern: /\? for shortcuts|^\s*│?\s*>\s/m, response: 'answer' },
+]
+
+export function classifyScreen(pane: string): ScreenRule | null {
+  for (const rule of SCREEN_RULES) if (rule.pattern.test(pane)) return rule
+  return null
+}
+
+/**
+ * Strip blank lines and pure box-drawing rows so the 400-char diagnostic tail carries the screen's
+ * CONTENT — a raw pane's tail is usually border characters, which diagnose nothing.
+ */
+export function condensePane(pane: string): string {
+  return pane
+    .split('\n')
+    .map(line => line.trim())
+    .filter(line => line.length > 0 && /[^─│╭╮╰╯━┃┏┓┗┛═║╔╗╚╝*.…]/.test(line))
+    .join('\n')
+}
+
 const SCRATCH_HOME_NAME = 'system-prompt-capture-home'
 
 /**
@@ -205,7 +247,7 @@ async function runCli(params: {
   model: string
   options: Options
   baseUrl: string
-}): Promise<{ output: string; timedOut: boolean }> {
+}): Promise<{ output: string; timedOut: boolean; cause?: string }> {
   const run = await prepareRunEnvironment(params.options, params.baseUrl)
 
   let child: Subprocess<'ignore', 'pipe', 'pipe'>
@@ -259,7 +301,7 @@ async function runCliInteractive(params: {
   /** Requests seen so far — makes the stall heartbeat quantitative. */
   requestCount: () => number
   debug: (message: string) => void
-}): Promise<{ output: string; timedOut: boolean }> {
+}): Promise<{ output: string; timedOut: boolean; cause?: string }> {
   const probe = Bun.spawnSync(['tmux', '-V'], { stdout: 'pipe', stderr: 'pipe' })
   if (probe.exitCode !== 0) {
     return { output: 'interactive capture needs tmux on PATH (used as the terminal driver)', timedOut: false }
@@ -297,6 +339,7 @@ async function runCliInteractive(params: {
   // Debug: log only STATE CHANGES (screen changed, action taken) plus a 5s heartbeat — logging every
   // 400ms poll of an unchanged screen would bury the signal the flag exists to expose.
   let lastLoggedPane = ''
+  let unknownStableSince: number | null = null
   let lastHeartbeat = Date.now()
   try {
     while (Date.now() < deadline) {
@@ -313,14 +356,19 @@ async function runCliInteractive(params: {
         return { output: lastPane, timedOut: false }
       }
       const pane = paneResult.stdout.toString()
+      const paneChanged = pane !== lastPane && pane.trim().length > 0
       lastPane = pane
-      if (pane !== lastLoggedPane && pane.trim().length > 0) {
-        const headline = pane.split('\n').find(line => line.trim().length > 0)?.trim().slice(0, 90) ?? ''
-        params.debug(`interactive: screen changed — "${headline}"`)
-        lastLoggedPane = pane
+      const rule = classifyScreen(pane)
+      if (paneChanged) {
+        unknownStableSince = null
+        if (pane !== lastLoggedPane) {
+          const headline = pane.split('\n').find(line => line.trim().length > 0)?.trim().slice(0, 90) ?? ''
+          params.debug(`interactive: screen changed [${rule?.name ?? 'UNRECOGNIZED'}] — "${headline}"`)
+          lastLoggedPane = pane
+        }
       } else if (Date.now() - lastHeartbeat > 5000) {
         params.debug(
-          `interactive: waiting (message ${sentMessage ? 'sent' : 'NOT sent'}, ${params.requestCount()} requests seen, ${params.hasCandidate() ? 'prompt candidate recorded' : 'NO system prompt yet'}, screen unchanged)`,
+          `interactive: waiting (screen: ${rule?.name ?? 'UNRECOGNIZED'}, message ${sentMessage ? 'sent' : 'NOT sent'}, ${params.requestCount()} requests seen, ${params.hasCandidate() ? 'prompt candidate recorded' : 'NO system prompt yet'})`,
         )
         lastHeartbeat = Date.now()
       }
@@ -328,45 +376,58 @@ async function runCliInteractive(params: {
       // Prompt-less stall bail. The system prompt travels in the REQUEST, so once the real turn fires
       // the candidate appears instantly — it is not response-latency-dependent. Traffic flowing for
       // 30s after submission with every request prompt-less means the real turn is never coming
-      // (observed: a 2.0.0-era TUI spinning forever on a model its catalog doesn't know, burning the
-      // full timeout; 7 of 10 models postdate the 2.0.x catalogs, which multiplied into hours of
-      // sweep time). Bail with the state named; the exclusion cause already distinguishes this.
+      // (observed: a 2.0.0-era TUI spinning forever on a model its catalog doesn't know).
       if (sentMessage && params.progressed() && !params.hasCandidate() && Date.now() - sentMessageAt > 30_000) {
         params.debug(`interactive: bailing — ${params.requestCount()} requests in 30s, none carrying a system prompt`)
-        // timedOut FALSE: the accurate cause is "reached the API but never sent a system prompt",
-        // and claiming the full timeout elapsed would misstate a 30s bail as a 120s wait.
         return {
-          output: `stalled after submit: ${params.requestCount()} prompt-less requests in 30s (era-unknown model spinner?)\n${lastPane}`,
+          output: `stalled after submit:\n${condensePane(lastPane)}`,
           timedOut: false,
+          cause: `prompt-less stall: ${params.requestCount()} request(s) within 30s of submit, none carrying a system prompt (era-unknown model spinner; a retry may win the catalog race)`,
         }
       }
 
-      // A login screen is unwinnable headless (option 1 opens a browser). Bail with the diagnostic
-      // instead of burning the whole timeout; the fix is identity seeding, not waiting.
-      if (/select login method|claude account with subscription/i.test(pane)) {
-        params.debug('interactive: login screen — seeded credentials not picked up this launch (a retry usually wins the race); bailing')
-        return { output: `login screen despite seeded credentials:\n${pane}`, timedOut: false }
+      // Screen-expectation enforcement: a STABLE screen no rule recognizes, before the message went
+      // out, will never advance on its own — bail fast and put the screen itself in the exclusion
+      // detail, so handling the scenario is one new SCREEN_RULES row instead of a 120s mystery.
+      if (rule === null && !sentMessage && pane.trim().length > 0) {
+        unknownStableSince ??= Date.now()
+        if (Date.now() - unknownStableSince > 15_000) {
+          params.debug('interactive: bailing — unrecognized screen held for 15s')
+          return {
+            output: `unrecognized screen (no SCREEN_RULES match, stable 15s):\n${condensePane(pane)}`,
+            timedOut: false,
+            cause: 'unrecognized screen held for 15s — add a SCREEN_RULES row for the screen quoted in this detail',
+          }
+        }
+      } else {
+        unknownStableSince = null
       }
 
-      // Answer dialogs. A DISTINCT screen is answered immediately; the SAME screen is re-answered
-      // after a cooldown — a keystroke can race the dialog's render and vanish (observed: a trust
-      // dialog sitting unanswered for 120s because answer-once refused to repeat itself).
+      if (rule?.response === 'bail') {
+        params.debug(`interactive: ${rule.name} — bailing (a retry usually wins the credential race)`)
+        return {
+          output: `${rule.name}:\n${condensePane(pane)}`,
+          timedOut: false,
+          cause: `${rule.name} shown — seeded credentials lost the startup race (a retry usually heals this)`,
+        }
+      }
+
+      // Answer known dialogs. A DISTINCT screen is answered immediately; the SAME screen is
+      // re-answered after a cooldown — a keystroke can race the dialog's render and vanish.
       const canAct = pane !== lastAnswered || Date.now() - lastActionAt > 3000
-      if (canAct && pane.trim().length > 0) {
-        if (/do you trust the files|trust this folder|yes, proceed/i.test(pane)) {
+      if (canAct && rule !== null && rule.response === 'answer') {
+        if (rule.name === 'input box') {
+          if (!sentMessage) {
+            Bun.spawnSync(['tmux', 'send-keys', '-t', session, '-l', params.options.prompt])
+            sendEnter()
+            params.debug('interactive: input box detected — elicitation message typed and submitted')
+            sentMessage = true
+            sentMessageAt = Date.now()
+            lastAnswered = pane
+          }
+        } else {
           sendEnter()
-          params.debug('interactive: answered trust dialog (Enter)')
-          lastAnswered = pane
-        } else if (/choose the text style|looks best with your|press enter to continue|enter to confirm/i.test(pane)) {
-          sendEnter()
-          params.debug('interactive: answered onboarding/theme dialog (Enter)')
-          lastAnswered = pane
-        } else if (!sentMessage && /\? for shortcuts|^\s*│?\s*>\s/m.test(pane)) {
-          Bun.spawnSync(['tmux', 'send-keys', '-t', session, '-l', params.options.prompt])
-          sendEnter()
-          params.debug('interactive: input box detected — elicitation message typed and submitted')
-          sentMessage = true
-          sentMessageAt = Date.now()
+          params.debug(`interactive: answered ${rule.name} (Enter)`)
           lastAnswered = pane
         }
       }
@@ -411,6 +472,7 @@ export async function captureOne(params: {
 
   let cliOutput = ''
   let timedOut = false
+  let bailCause: string | null = null
   try {
     const shared = { binPath: params.binPath, model, options, baseUrl: proxy.baseUrl }
     const run = options.interactive
@@ -429,6 +491,7 @@ export async function captureOne(params: {
       : await runCli(shared)
     cliOutput = run.output
     timedOut = run.timedOut
+    bailCause = run.cause ?? null
   } finally {
     await proxy.stop()
     debug('proxy stopped')
@@ -441,13 +504,14 @@ export async function captureOne(params: {
     const tail = cliOutput.slice(-DIAGNOSTIC_TAIL_LENGTH).trim()
     // Timeout messages carry whether the proxy saw traffic: a wedge BEFORE the first request (retry
     // usually heals it) reads differently from a run that reached the API and stalled after.
-    const cause = timedOut
+    // A runner-provided cause is exact (which bail fired, and why); the generic chain is the fallback.
+    const cause = bailCause ?? (timedOut
       ? proxy.sawMessagesRequest()
         ? `timed out after ${options.timeoutSeconds}s having reached the API without a system prompt`
         : `timed out after ${options.timeoutSeconds}s without ever calling the proxy (wedged pre-request — a retry usually heals this)`
       : proxy.sawMessagesRequest()
         ? 'the CLI reached the API but never sent a system prompt'
-        : 'the CLI never called the proxy (this version may not honour ANTHROPIC_BASE_URL)'
+        : 'the CLI never called the proxy (this version may not honour ANTHROPIC_BASE_URL)')
     const record: RunRecord = {
       status: 'excluded',
       captureDate,
