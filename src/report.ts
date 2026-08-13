@@ -17,10 +17,28 @@ type CaptureRow = {
   version: string
   bytes: number
   family: string
+  /** sha256 of the NORMALIZED prompt (8 hex) — equal shas mean equal prompts, noise excluded. */
+  sha: string
   /** section name -> its content, in document order */
   sections: Map<string, string>
   /** tool name -> sha of its full definition; null when no .tools.json was kept for this run */
   tools: Map<string, string> | null
+}
+
+/**
+ * Strip the capture-environment lines before hashing, so a sha compares PROMPT CONTENT and not the
+ * circumstances of the capture. Both replacements are measured confounds (see standing caveats in
+ * docs/prompt-evolution.md):
+ *   - `OS Version:` differs between host and docker captures (kernel line)
+ *   - `Today's date:` exists in prompts before the 2.1.55 restructure, so cross-day captures of the
+ *     SAME build differ raw (measured: it inflated 1.0.x churn from 22% to 41%)
+ * The raw byte-exact sha remains in each capture's `prompt_sha256` frontmatter; this one answers
+ * "did the prompt change", that one answers "is this file intact".
+ */
+export function normalizePrompt(promptText: string): string {
+  return promptText
+    .replace(/^( - )?OS Version: .*$/m, 'OS Version: <normalized>')
+    .replace(/^Today's date: .*$/m, "Today's date: <normalized>")
 }
 
 /**
@@ -86,6 +104,7 @@ async function loadRows(outDir: string): Promise<Map<string, CaptureRow[]>> {
         version: record.cliVersion,
         bytes: record.promptBytes,
         family: familyOf(promptText, sections),
+        sha: sha256(normalizePrompt(promptText)).slice(0, 8),
         sections,
         tools,
       }
@@ -143,11 +162,11 @@ async function main(): Promise<void> {
   for (const model of models) {
     const rows = byModel.get(model) ?? []
     console.log(`## ${model}\n`)
-    console.log('| version | family | bytes | sections | tools |')
-    console.log('| --- | --- | --- | --- | --- |')
+    console.log('| version | family | bytes | sha | sections | tools |')
+    console.log('| --- | --- | --- | --- | --- | --- |')
     for (const row of rows) {
       console.log(
-        `| ${row.version} | ${row.family} | ${row.bytes} | ${row.sections.size} | ${row.tools?.size ?? '?'} |`,
+        `| ${row.version} | ${row.family} | ${row.bytes} | ${row.sha} | ${row.sections.size} | ${row.tools?.size ?? '?'} |`,
       )
     }
     console.log('\nTransitions (+added -removed ~rewritten):\n')
