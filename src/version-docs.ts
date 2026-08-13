@@ -207,6 +207,13 @@ async function main(): Promise<void> {
       ]
       if (LAUNCH_BUILDS[version] !== undefined) lines.push(`**${LAUNCH_BUILDS[version]}**`, '')
 
+      // Index. Headings below are deliberately static text so these anchors never drift — dynamic
+      // heading text (version numbers, em dashes) slugs unpredictably across renderers.
+      lines.push(
+        '[At a glance](#at-a-glance) · [SDK changes](#sdk-changes) · [Interactive CLI changes](#interactive-cli-changes) · [Changelog](#changelog) · [Captures](#captures)',
+        '',
+      )
+
       // At-a-glance + the per-version silence metric.
       const measuredTools = new Set([...sdkChanges.toolNamesTouched, ...(cliChanges?.toolNamesTouched ?? [])])
       const changelogText = entries.join('\n')
@@ -225,22 +232,26 @@ async function main(): Promise<void> {
       )
       lines.push('')
 
-      lines.push(`## Instruction changes vs ${prev ?? '(none)'} — sdk-cli`, '')
+      lines.push('## SDK changes', '')
+      lines.push(`Measured against ${prev ?? '(no earlier capture)'}, sdk-cli entrypoint:`, '')
       lines.push(...(sdkChanges.lines.length > 0 ? sdkChanges.lines : ['- none measured']), '')
-      if (cliChanges !== null) {
-        lines.push(`## Instruction changes vs ${cliBase ?? '(none)'} — interactive cli`, '')
-        if (cliBase !== null && cliBase !== prev) {
-          lines.push(`(previous interactive capture is ${cliBase}; intermediate versions uncaptured on this entrypoint)`, '')
-        }
+      lines.push('## Interactive CLI changes', '')
+      if (cliChanges === null) {
+        lines.push('_No interactive capture at this version._', '')
+      } else {
+        lines.push(
+          `Measured against ${cliBase ?? '(no earlier capture)'}${cliBase !== null && cliBase !== prev ? ' — intermediate versions uncaptured on this entrypoint' : ''}:`,
+          '',
+        )
         lines.push(...(cliChanges.lines.length > 0 ? cliChanges.lines : ['- none measured']), '')
       }
 
       lines.push('## Changelog', '')
       if (entries.length === 0) lines.push('_No changelog entry (or changelog cache unavailable)._', '')
       else {
-        lines.push('<details>', `<summary>${entries.length} entries</summary>`, '')
+        lines.push(`${entries.length} entries:`, '')
         for (const entry of entries) lines.push(`- ${entry}`)
-        lines.push('', '</details>', '')
+        lines.push('')
       }
 
       lines.push('## Captures', '')
