@@ -19,6 +19,14 @@ describe('compareVersions', () => {
   test('orders build tails after the plain version', () => {
     expect(compareVersions('2.1.223', '2.1.223.ef5')).toBeLessThan(0)
   })
+
+  test('ranks a minor bump above a large patch on the previous minor', () => {
+    // The corpus's real versions only ever have minor 0 or 1, so a fixture drawn from them is blind
+    // to broken minor ordering (found by mutation-testing the corpus layer's equivalent test: a
+    // weight mutation survived 13 green tests). Pin the contract with values the corpus lacks.
+    expect(compareVersions('2.1.500', '2.2.0')).toBeLessThan(0)
+    expect(compareVersions('3.0.0', '2.999.999')).toBeGreaterThan(0)
+  })
 })
 
 describe('strideVersions', () => {
