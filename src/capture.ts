@@ -254,6 +254,7 @@ async function runCliInteractive(params: {
   captured: () => boolean
   /** True once ANY /v1/messages request reached the proxy — the send-verify signal. */
   progressed: () => boolean
+  debug: (message: string) => void
 }): Promise<{ output: string; timedOut: boolean }> {
   const probe = Bun.spawnSync(['tmux', '-V'], { stdout: 'pipe', stderr: 'pipe' })
   if (probe.exitCode !== 0) {
@@ -261,6 +262,7 @@ async function runCliInteractive(params: {
   }
 
   const run = await prepareRunEnvironment(params.options, params.baseUrl)
+  params.debug('interactive: environment prepared (scratch cwd + HOME)')
   const session = `spp-${Date.now().toString(36)}`
   // A launcher script sidesteps every quoting hazard of passing env + argv through tmux's shell-command.
   const launcher = join(run.scratchDir, '.spp-launch.sh')
@@ -276,6 +278,7 @@ async function runCliInteractive(params: {
   if (started.exitCode !== 0) {
     return { output: `tmux new-session failed: ${started.stderr.toString().trim()}`, timedOut: false }
   }
+  params.debug(`interactive: tmux session ${session} started`)
 
   const deadline = Date.now() + params.options.timeoutSeconds * 1000
   let sentMessage = false
@@ -287,20 +290,36 @@ async function runCliInteractive(params: {
     Bun.spawnSync(['tmux', 'send-keys', '-t', session, 'Enter'])
     lastActionAt = Date.now()
   }
+  // Debug: log only STATE CHANGES (screen changed, action taken) plus a 5s heartbeat — logging every
+  // 400ms poll of an unchanged screen would bury the signal the flag exists to expose.
+  let lastLoggedPane = ''
+  let lastHeartbeat = Date.now()
   try {
     while (Date.now() < deadline) {
       if (params.captured()) {
+        params.debug('interactive: proxy confirmed capture — grace pause for larger candidates')
         // Grace so the harness prompt can displace any smaller probe that arrived first.
         await Bun.sleep(1500)
         return { output: lastPane, timedOut: false }
       }
       const paneResult = Bun.spawnSync(['tmux', 'capture-pane', '-p', '-t', session], { stdout: 'pipe', stderr: 'pipe' })
       if (paneResult.exitCode !== 0) {
+        params.debug('interactive: tmux session gone (CLI exited on its own)')
         // Session gone: the CLI exited on its own (auth failure, crash). Not a timeout.
         return { output: lastPane, timedOut: false }
       }
       const pane = paneResult.stdout.toString()
       lastPane = pane
+      if (pane !== lastLoggedPane && pane.trim().length > 0) {
+        const headline = pane.split('\n').find(line => line.trim().length > 0)?.trim().slice(0, 90) ?? ''
+        params.debug(`interactive: screen changed — "${headline}"`)
+        lastLoggedPane = pane
+      } else if (Date.now() - lastHeartbeat > 5000) {
+        params.debug(
+          `interactive: waiting (message ${sentMessage ? 'sent' : 'NOT sent'}, proxy ${params.progressed() ? 'has traffic' : 'silent'}, screen unchanged)`,
+        )
+        lastHeartbeat = Date.now()
+      }
 
       // A login screen is unwinnable headless (option 1 opens a browser). Bail with the diagnostic
       // instead of burning the whole timeout; the fix is identity seeding, not waiting.
@@ -315,13 +334,16 @@ async function runCliInteractive(params: {
       if (canAct && pane.trim().length > 0) {
         if (/do you trust the files|trust this folder|yes, proceed/i.test(pane)) {
           sendEnter()
+          params.debug('interactive: answered trust dialog (Enter)')
           lastAnswered = pane
         } else if (/choose the text style|looks best with your|press enter to continue|enter to confirm/i.test(pane)) {
           sendEnter()
+          params.debug('interactive: answered onboarding/theme dialog (Enter)')
           lastAnswered = pane
         } else if (!sentMessage && /\? for shortcuts|^\s*│?\s*>\s/m.test(pane)) {
           Bun.spawnSync(['tmux', 'send-keys', '-t', session, '-l', params.options.prompt])
           sendEnter()
+          params.debug('interactive: input box detected — elicitation message typed and submitted')
           sentMessage = true
           sentMessageAt = Date.now()
           lastAnswered = pane
@@ -333,8 +355,10 @@ async function runCliInteractive(params: {
       // after sending, re-submit; if the text itself is gone, retype from scratch.
       if (sentMessage && !params.progressed() && Date.now() - sentMessageAt > 10_000) {
         if (pane.includes(params.options.prompt.slice(0, 24))) {
+          params.debug('interactive: message visible but unsubmitted after 10s — re-pressing Enter')
           sendEnter()
         } else {
+          params.debug('interactive: message vanished without reaching the proxy — will retype')
           sentMessage = false
         }
         sentMessageAt = Date.now()
@@ -356,7 +380,13 @@ export async function captureOne(params: {
   options: Options
 }): Promise<CaptureResult> {
   const { cliVersion, model, options } = params
-  const proxy = startCaptureProxy({ port: options.port })
+  // Per-run logger: elapsed-ms timestamps make the delay culprits legible (install vs TUI vs API).
+  const runStart = Date.now()
+  const debug: (message: string) => void = options.debug
+    ? message => process.stderr.write(`    [debug ${String(Date.now() - runStart).padStart(6)}ms ${model}] ${message}\n`)
+    : () => {}
+  const proxy = startCaptureProxy({ port: options.port, log: debug })
+  debug(`proxy listening at ${proxy.baseUrl}`)
 
   let cliOutput = ''
   let timedOut = false
@@ -371,12 +401,14 @@ export async function captureOne(params: {
             return best !== null && best.upstream !== null
           },
           progressed: () => proxy.sawMessagesRequest(),
+          debug,
         })
       : await runCli(shared)
     cliOutput = run.output
     timedOut = run.timedOut
   } finally {
     await proxy.stop()
+    debug('proxy stopped')
   }
 
   const candidate = proxy.best()

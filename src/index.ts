@@ -34,8 +34,10 @@ async function captureVersion(params: {
       continue
     }
 
+    const startedAt = Date.now()
     const result = await captureOne({ binPath: cli.binPath, cliVersion: cli.version, model, options })
-    log(`  ${model}: ${result.summary}`)
+    // Wall time on every line, debug or not: "where did the sweep's hour go" should never need a rerun.
+    log(`  ${model}: ${result.summary} (${((Date.now() - startedAt) / 1000).toFixed(1)}s)`)
     records.push(result.record)
   }
   return records
@@ -68,7 +70,9 @@ async function main(): Promise<number> {
       log(`capture: ${version}`)
       let cli: ResolvedCli
       try {
+        const installStart = Date.now()
         cli = await ensureCli(version, INSTALL_ROOT)
+        if (options.debug) log(`  [debug] install/reuse ${version}: ${((Date.now() - installStart) / 1000).toFixed(1)}s`)
       } catch (error) {
         // One unpublished or broken version must not end a sweep of ninety.
         log(`  install failed — skipping (${error instanceof Error ? error.message : String(error)})`)
