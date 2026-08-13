@@ -117,6 +117,8 @@ export type CaptureProxy = {
   all(): PromptCandidate[]
   /** True if any `/v1/messages` request arrived, even one without a system prompt. */
   sawMessagesRequest(): boolean
+  /** How many `/v1/messages` requests arrived — the stall diagnostic (traffic without a prompt). */
+  messagesSeen(): number
   /** Drains in-flight response inspections, then closes the listener. */
   stop(): Promise<void>
 }
@@ -220,6 +222,7 @@ export function startCaptureProxy(options: { port?: number; log?: (message: stri
   const pendingInspections = new Set<Promise<void>>()
   const log = options.log ?? (() => {})
   let sawMessages = false
+  let messageCount = 0
 
   function recordCandidate(requestBody: ArrayBuffer): PromptCandidate | null {
     let parsed: z.infer<typeof RequestBody>
@@ -276,6 +279,7 @@ export function startCaptureProxy(options: { port?: number; log?: (message: stri
       let candidate: PromptCandidate | null = null
       if (url.pathname === MESSAGES_PATHNAME && requestBody && requestBody.byteLength > 0) {
         sawMessages = true
+        messageCount += 1
         candidate = recordCandidate(requestBody)
       }
 
@@ -355,6 +359,7 @@ export function startCaptureProxy(options: { port?: number; log?: (message: stri
     best: () => largestFirst()[0] ?? null,
     all: largestFirst,
     sawMessagesRequest: () => sawMessages,
+    messagesSeen: () => messageCount,
     async stop() {
       await Promise.allSettled([...pendingInspections])
       await server.stop(true)

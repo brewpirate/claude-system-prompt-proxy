@@ -254,6 +254,10 @@ async function runCliInteractive(params: {
   captured: () => boolean
   /** True once ANY /v1/messages request reached the proxy — the send-verify signal. */
   progressed: () => boolean
+  /** True once a request carrying a real system prompt was recorded (upstream may still be pending). */
+  hasCandidate: () => boolean
+  /** Requests seen so far — makes the stall heartbeat quantitative. */
+  requestCount: () => number
   debug: (message: string) => void
 }): Promise<{ output: string; timedOut: boolean }> {
   const probe = Bun.spawnSync(['tmux', '-V'], { stdout: 'pipe', stderr: 'pipe' })
@@ -316,9 +320,25 @@ async function runCliInteractive(params: {
         lastLoggedPane = pane
       } else if (Date.now() - lastHeartbeat > 5000) {
         params.debug(
-          `interactive: waiting (message ${sentMessage ? 'sent' : 'NOT sent'}, proxy ${params.progressed() ? 'has traffic' : 'silent'}, screen unchanged)`,
+          `interactive: waiting (message ${sentMessage ? 'sent' : 'NOT sent'}, ${params.requestCount()} requests seen, ${params.hasCandidate() ? 'prompt candidate recorded' : 'NO system prompt yet'}, screen unchanged)`,
         )
         lastHeartbeat = Date.now()
+      }
+
+      // Prompt-less stall bail. The system prompt travels in the REQUEST, so once the real turn fires
+      // the candidate appears instantly — it is not response-latency-dependent. Traffic flowing for
+      // 30s after submission with every request prompt-less means the real turn is never coming
+      // (observed: a 2.0.0-era TUI spinning forever on a model its catalog doesn't know, burning the
+      // full timeout; 7 of 10 models postdate the 2.0.x catalogs, which multiplied into hours of
+      // sweep time). Bail with the state named; the exclusion cause already distinguishes this.
+      if (sentMessage && params.progressed() && !params.hasCandidate() && Date.now() - sentMessageAt > 30_000) {
+        params.debug(`interactive: bailing — ${params.requestCount()} requests in 30s, none carrying a system prompt`)
+        // timedOut FALSE: the accurate cause is "reached the API but never sent a system prompt",
+        // and claiming the full timeout elapsed would misstate a 30s bail as a 120s wait.
+        return {
+          output: `stalled after submit: ${params.requestCount()} prompt-less requests in 30s (era-unknown model spinner?)\n${lastPane}`,
+          timedOut: false,
+        }
       }
 
       // A login screen is unwinnable headless (option 1 opens a browser). Bail with the diagnostic
@@ -401,6 +421,8 @@ export async function captureOne(params: {
             return best !== null && best.upstream !== null
           },
           progressed: () => proxy.sawMessagesRequest(),
+          hasCandidate: () => proxy.best() !== null,
+          requestCount: () => proxy.messagesSeen(),
           debug,
         })
       : await runCli(shared)
