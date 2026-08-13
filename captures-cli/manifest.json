@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "updated": "2026-08-13T19:23:20.605Z",
+  "updated": "2026-08-13T19:30:49.526Z",
   "runs": [
     {
       "status": "captured",
@@ -20664,7 +20664,7 @@
     },
     {
       "status": "captured",
-      "captureDate": "2026-08-13T19:03:52.357Z",
+      "captureDate": "2026-08-13T19:30:49.468Z",
       "cliVersion": "2.1.96",
       "requestedModel": "claude-fable-5",
       "modelId": "claude-fable-5",
@@ -20689,7 +20689,7 @@
     },
     {
       "status": "captured",
-      "captureDate": "2026-08-13T19:03:45.560Z",
+      "captureDate": "2026-08-13T19:30:40.641Z",
       "cliVersion": "2.1.96",
       "requestedModel": "claude-haiku-4-5",
       "modelId": "claude-haiku-4-5",
@@ -20714,7 +20714,7 @@
     },
     {
       "status": "captured",
-      "captureDate": "2026-08-13T19:02:47.856Z",
+      "captureDate": "2026-08-13T19:30:00.775Z",
       "cliVersion": "2.1.96",
       "requestedModel": "claude-opus-4-5",
       "modelId": "claude-opus-4-5",
@@ -20739,7 +20739,7 @@
     },
     {
       "status": "captured",
-      "captureDate": "2026-08-13T19:03:10.813Z",
+      "captureDate": "2026-08-13T19:30:05.963Z",
       "cliVersion": "2.1.96",
       "requestedModel": "claude-opus-4-6",
       "modelId": "claude-opus-4-6",
@@ -20764,7 +20764,7 @@
     },
     {
       "status": "captured",
-      "captureDate": "2026-08-13T19:03:14.793Z",
+      "captureDate": "2026-08-13T19:30:10.738Z",
       "cliVersion": "2.1.96",
       "requestedModel": "claude-opus-4-7",
       "modelId": "claude-opus-4-7",
@@ -20789,7 +20789,7 @@
     },
     {
       "status": "captured",
-      "captureDate": "2026-08-13T19:03:19.183Z",
+      "captureDate": "2026-08-13T19:30:15.124Z",
       "cliVersion": "2.1.96",
       "requestedModel": "claude-opus-4-8",
       "modelId": "claude-opus-4-8",
@@ -20814,7 +20814,7 @@
     },
     {
       "status": "captured",
-      "captureDate": "2026-08-13T19:03:25.603Z",
+      "captureDate": "2026-08-13T19:30:20.711Z",
       "cliVersion": "2.1.96",
       "requestedModel": "claude-opus-5",
       "modelId": "claude-opus-5",
@@ -20839,7 +20839,7 @@
     },
     {
       "status": "captured",
-      "captureDate": "2026-08-13T19:03:30.805Z",
+      "captureDate": "2026-08-13T19:30:27.111Z",
       "cliVersion": "2.1.96",
       "requestedModel": "claude-sonnet-4-5",
       "modelId": "claude-sonnet-4-5",
@@ -20864,7 +20864,7 @@
     },
     {
       "status": "captured",
-      "captureDate": "2026-08-13T19:03:36.397Z",
+      "captureDate": "2026-08-13T19:30:31.474Z",
       "cliVersion": "2.1.96",
       "requestedModel": "claude-sonnet-4-6",
       "modelId": "claude-sonnet-4-6",
@@ -20889,7 +20889,7 @@
     },
     {
       "status": "captured",
-      "captureDate": "2026-08-13T19:03:41.177Z",
+      "captureDate": "2026-08-13T19:30:36.265Z",
       "cliVersion": "2.1.96",
       "requestedModel": "claude-sonnet-5",
       "modelId": "claude-sonnet-5",

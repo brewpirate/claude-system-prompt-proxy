@@ -1,6 +1,6 @@
 ---
 status: "captured"
-capture_date: "2026-08-13T19:03:52.357Z"
+capture_date: "2026-08-13T19:30:49.468Z"
 cli_version: "2.1.96"
 requested_model: "claude-fable-5"
 model_id: "claude-fable-5"

@@ -476,21 +476,6 @@
     }
   },
   {
-    "name": "ListMcpResourcesTool",
-    "description": "\nList available resources from configured MCP servers.\nEach returned resource will include all standard MCP resource fields plus a 'server' field \nindicating which server the resource belongs to.\n\nParameters:\n- server (optional): The name of a specific MCP server to get resources from. If not provided,\n  resources from all servers will be returned.\n",
-    "input_schema": {
-      "$schema": "https://json-schema.org/draft/2020-12/schema",
-      "type": "object",
-      "properties": {
-        "server": {
-          "description": "Optional server name to filter resources by",
-          "type": "string"
-        }
-      },
-      "additionalProperties": false
-    }
-  },
-  {
     "name": "NotebookEdit",
     "description": "Completely replaces the contents of a specific cell in a Jupyter notebook (.ipynb file) with new source. Jupyter notebooks are interactive documents that combine code, text, and visualizations, commonly used for data analysis and scientific computing. The notebook_path parameter must be an absolute path, not a relative path. The cell_number is 0-indexed. Use edit_mode=insert to add a new cell at the index specified by cell_number. Use edit_mode=delete to delete the cell at the index specified by cell_number.",
     "input_schema": {
@@ -564,29 +549,6 @@
       },
       "required": [
         "file_path"
-      ],
-      "additionalProperties": false
-    }
-  },
-  {
-    "name": "ReadMcpResourceTool",
-    "description": "\nReads a specific resource from an MCP server, identified by server name and resource URI.\n\nParameters:\n- server (required): The name of the MCP server from which to read the resource\n- uri (required): The URI of the resource to read\n",
-    "input_schema": {
-      "$schema": "https://json-schema.org/draft/2020-12/schema",
-      "type": "object",
-      "properties": {
-        "server": {
-          "description": "The MCP server name",
-          "type": "string"
-        },
-        "uri": {
-          "description": "The resource URI to read",
-          "type": "string"
-        }
-      },
-      "required": [
-        "server",
-        "uri"
       ],
       "additionalProperties": false
     }

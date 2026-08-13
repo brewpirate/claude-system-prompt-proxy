@@ -51,11 +51,27 @@ changes exactly three times in 94 versions, each time as a wholesale paragraph s
 Product engineering does not revert its own copy edits. Policy teams revert policy. That single
 backward step is what separates this clause from everything around it.
 
-**Reversion width**: confirmed across at least two consecutive releases — 2.1.20 and 2.1.21
-(2026-01-27, 01-28) — and restored by 2.1.28 (01-31). Four of the eleven published versions in
-(2.1.17, 2.1.28] are captured, so the true span is between 2 and 10 versions: a window of days, not
-weeks. That timescale argues for a deliberate revert-and-restore over a stale-flag artifact
-(confidence 0.65, up from 0.5). Capturing 2.1.18–2.1.27 would settle it.
+**Reversion width — settled.** The gap that made this a range is now captured. Eighteen versions in
+2.1.10–2.1.29 are in the corpus, and the defensive-only text is bounded on both sides:
+
+| version | published | security clause |
+|---|---|---|
+| 2.1.18 | 2026-01-22 | dual-use |
+| 2.1.19 | 2026-01-23 | dual-use |
+| **2.1.20** | **2026-01-27** | **defensive-only, 10/10 models** |
+| **2.1.21** | **2026-01-28** | **defensive-only, 10/10 models** |
+| **2.1.22** | **2026-01-28** | **defensive-only, 10/10 models** |
+| 2.1.23 | 2026-01-29 | dual-use |
+| 2.1.25–2.1.29 | 2026-01-29 → 01-31 | dual-use |
+
+So: **exactly three versions, two days, fleet-wide.** Both bounding versions are captured, so this is a
+measured width rather than an inferred one — and it corrects two details of the earlier account. The
+restore was 2.1.23 (29 Jan), not 2.1.28 (31 Jan); and the reversion covered three releases, not "at least
+two". Confidence on deliberate-revert-and-restore rather than stale-flag artifact rises to **0.85**: a
+two-day, all-models, cleanly-bounded window is a decision that was taken and then taken back, not a flag
+drifting out of sync.
+
+Reproduce with `bun run corpus/query.ts versions "Assist with defensive security tasks only"`.
 
 ## Step 4 — source confirms the inferred ownership
 

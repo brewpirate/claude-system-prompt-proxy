@@ -1,6 +1,6 @@
 ---
 status: "captured"
-capture_date: "2026-08-13T19:03:45.560Z"
+capture_date: "2026-08-13T19:30:40.641Z"
 cli_version: "2.1.96"
 requested_model: "claude-haiku-4-5"
 model_id: "claude-haiku-4-5"

@@ -56,7 +56,11 @@ export const CaptureFields = z.object({
   version: z.string().min(1),
   /** Integer sort key; `2.1.9` must order below `2.1.229`, which a text sort gets wrong. */
   version_sort: z.number().int().positive(),
-  published_at: z.string().nullable(),
+  /** `YYYY-MM-DD` from npm. Constrained because a temporal query treats whatever is here as a date. */
+  published_at: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/)
+    .nullable(),
   requested_model: z.string().min(1),
   model_id: z.string().nullable(),
   served_model: z.string().nullable(),
@@ -66,6 +70,12 @@ export const CaptureFields = z.object({
    * Which channel the text arrived on. Orthogonal to entrypoint: an interactive session has both a
    * system prompt AND tool descriptions, so collapsing the two into one column could not express
    * "interactive tools".
+   *
+   * Only `system` is ingested today. BEFORE INGESTING `tool`: the tool list is not fully deterministic
+   * across interactive captures — `WaitForMcpServers` appears or not depending on a startup race, not on
+   * the CLI version. Ingested naively it becomes a text that vanishes and returns at random versions, and
+   * `absent`/`versions` will report a hole that is a race condition. Exclude it at ingest, or mark its
+   * `text_sha` transient, before trusting any tool-surface finding.
    */
   surface: z.enum(['system', 'tool', 'reminder', 'append', 'claude_md']),
   /**

@@ -1,19 +1,19 @@
 ---
 status: "captured"
-capture_date: "2026-08-12T19:02:25.668Z"
+capture_date: "2026-08-13T19:28:25.117Z"
 cli_version: "2.1.183"
 requested_model: "claude-sonnet-4-6"
 model_id: "claude-sonnet-4-6"
 served_model: "claude-sonnet-4-6"
 cc_version: "2.1.183.13f"
 cc_entrypoint: "sdk-cli"
-prompt_bytes: 26610
-system_block_bytes: [62,26547]
+prompt_bytes: 26607
+system_block_bytes: [62,26544]
 tools_sha256: "87295d8bd85f649b0c200c3004c0bf1b7ba5466811e60d1be1d573eca0fecdaf"
 tool_count: 25
 cc_attestation: false
 cc_workload: null
-prompt_sha256: "b15a3737452508f6fc8288674b64df287c93526f4812232c9dc3f1ce60a26616"
+prompt_sha256: "25da7f7283c87d92f008a01a452d787204bdf7bf46dc9dd516e3f48c1e97901c"
 upstream_status: 200
 exclusion_reason: null
 exclusion_detail: null
@@ -231,7 +231,7 @@ You have been invoked in the following environment:
  - Is a git repository: false
  - Platform: linux
  - Shell: unknown
- - OS Version: Linux 6.12.86+deb13-amd64
+ - OS Version: Linux 6.12.76-linuxkit
  - You are powered by the model named Sonnet 4.6. The exact model ID is claude-sonnet-4-6.
  - Assistant knowledge cutoff is August 2025.
  - The most recent Claude models are Fable 5 and the Claude 4.X family. Model IDs — Fable 5: 'claude-fable-5', Opus 4.8: 'claude-opus-4-8', Sonnet 4.6: 'claude-sonnet-4-6', Haiku 4.5: 'claude-haiku-4-5-20251001'. When building AI applications, default to the latest and most capable Claude models.

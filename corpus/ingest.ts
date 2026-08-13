@@ -12,6 +12,7 @@
 import { readdir } from 'node:fs/promises'
 import { basename, join, relative } from 'node:path'
 import { createHash } from 'node:crypto'
+import type { Transaction } from 'kysely'
 import { z } from 'zod'
 import { parseCapture, type CaptureFile } from '../src/markdown.ts'
 import {
@@ -27,9 +28,12 @@ import {
   type CaptureInsert,
   type LineTextInsert,
   type LineInsert,
+  type DB,
 } from './schema.ts'
 
 const DB_PATH = 'corpus/research.db'
+/** Inserts are batched: one statement per row over 590k rows is dominated by statement overhead. */
+const LINE_BATCH = 500
 /** Capture tree -> entrypoint. The two entrypoints compose different prompts and must never be mixed. */
 const TREES: Record<string, string> = { captures: 'sdk-cli', 'captures-cli': 'cli' }
 const EXCLUDED_DIR = '_excluded'
@@ -137,6 +141,121 @@ export function detectProfile(body: string, hasBlockBytes: boolean): DetectedPro
   }
 }
 
+/**
+ * Tool descriptions, as the CLI sends them. This is the majority instruction channel — ~72 KB against
+ * ~9 KB of system prompt — and the sidecar is the only record of it.
+ */
+const ToolDefs = z.array(z.object({ name: z.string().min(1), description: z.string() }).loose())
+
+/**
+ * `WaitForMcpServers` is not deterministic: it appears in 11 of 4,760 sidecars, 10 of them for a single
+ * model at scattered versions — the signature of an MCP startup race against capture order, not of a
+ * version-gated feature. Ingested, it would look like a tool that vanishes and returns at random
+ * versions, and `absent`/`versions` would report that race as a finding.
+ */
+const NONDETERMINISTIC_TOOLS = new Set(['WaitForMcpServers'])
+
+/** A non-blank line with its section already assigned; `lineNo` is its 1-based position in the document. */
+type SectionedLine = { text: string; section: string | null; lineNo: number }
+
+/**
+ * Insert one capture's lines. Shared by both surfaces: a prompt sections by markdown heading and a tool
+ * sidecar sections by tool name, but everything downstream — dedup, form facts, block runs, FTS — is
+ * identical, and `absent`/`versions` work over tool lines without knowing they are tool lines.
+ */
+async function insertLines(params: {
+  trx: Transaction<DB>
+  captureId: number
+  entries: SectionedLine[]
+  totalLines: number
+  seen: Set<string>
+}): Promise<number> {
+  const { trx, captureId, entries, totalLines, seen } = params
+  const textBatch: LineTextInsert[] = []
+  const lineBatch: LineInsert[] = []
+  let blockNo = 0
+  let ordinal = 0
+  let previousSection: string | null | undefined
+  let previousLineNo = -1
+
+  for (const entry of entries) {
+    // A block is a run of consecutive non-blank lines, so a gap in line numbers opens a new one.
+    if (entry.lineNo !== previousLineNo + 1) blockNo += 1
+    previousLineNo = entry.lineNo
+    if (entry.section !== previousSection) ordinal = 0
+    previousSection = entry.section
+    ordinal += 1
+
+    const textSha = sha(entry.text)
+    if (!seen.has(textSha)) {
+      const normalized = normalizeLine(entry.text)
+      textBatch.push({
+        text_sha: textSha,
+        text: entry.text,
+        normalized,
+        normalized_sha: sha(normalized),
+        byte_len: Buffer.byteLength(entry.text, 'utf8'),
+        word_count: entry.text.trim().split(/\s+/).filter(Boolean).length,
+        ...lineFacts(entry.text),
+      })
+      seen.add(textSha)
+    }
+    lineBatch.push({
+      capture_id: captureId,
+      text_sha: textSha,
+      line_no: entry.lineNo,
+      block_no: blockNo,
+      section: entry.section,
+      ordinal_in_section: ordinal,
+      relative_pos: entry.lineNo / totalLines,
+    })
+  }
+
+  // line_texts first: `lines.text_sha` has a foreign key onto it.
+  for (let i = 0; i < textBatch.length; i += LINE_BATCH) {
+    await trx
+      .insertInto('line_texts')
+      .values(textBatch.slice(i, i + LINE_BATCH))
+      .onConflict(oc => oc.column('text_sha').doNothing())
+      .execute()
+  }
+  for (let i = 0; i < lineBatch.length; i += LINE_BATCH) {
+    await trx.insertInto('lines').values(lineBatch.slice(i, i + LINE_BATCH)).execute()
+  }
+  return lineBatch.length
+}
+
+/** Non-blank prompt lines, each tagged with the nearest preceding markdown heading. */
+function sectionPrompt(lines: string[]): SectionedLine[] {
+  const entries: SectionedLine[] = []
+  let section: string | null = null
+  for (const [index, text] of lines.entries()) {
+    if (text.trim().length === 0) continue
+    if (lineFacts(text).is_heading === 1) section = text.replace(/^#+\s*/, '').trim()
+    entries.push({ text, section, lineNo: index + 1 })
+  }
+  return entries
+}
+
+/**
+ * Tool descriptions line-split, each line sectioned by its tool name — not one blob per tool. The
+ * per-model variants differ by single lines (Opus 5's `Bash` is 16 lines where every sibling's is 118), so
+ * blob granularity would collapse the difference back to sha-inequality, which the sidecar already gives.
+ * Line-split is what makes "which models' Bash lacks the output-visibility warning" a query.
+ */
+function sectionTools(tools: z.infer<typeof ToolDefs>): { entries: SectionedLine[]; text: string } {
+  const entries: SectionedLine[] = []
+  const document: string[] = []
+  for (const tool of tools) {
+    if (NONDETERMINISTIC_TOOLS.has(tool.name)) continue
+    for (const text of tool.description.split('\n')) {
+      document.push(text)
+      if (text.trim().length > 0) entries.push({ text, section: tool.name, lineNo: document.length })
+    }
+  }
+  return { entries, text: document.join('\n') }
+}
+
 type ParsedCapture = { path: string; model: string; body: string; record: CaptureFile['record'] }
 
 async function main(): Promise<void> {
@@ -242,66 +361,78 @@ async function main(): Promise<void> {
             .executeTakeFirstOrThrow()
 
           await trx.deleteFrom('lines').where('capture_id', '=', captureRow.id).execute()
+          lineRows += await insertLines({
+            trx,
+            captureId: captureRow.id,
+            entries: sectionPrompt(lines),
+            totalLines: lines.length,
+            seen: seenText,
+          })
+          captureCount += 1
 
-          const textBatch: LineTextInsert[] = []
-          const lineBatch: LineInsert[] = []
-          let blockNo = 0
-          let section: string | null = null
-          let ordinal = 0
-          let previousBlank = true
-
-          for (const [index, text] of lines.entries()) {
-            if (text.trim().length === 0) {
-              previousBlank = true
-              continue
-            }
-            if (previousBlank) blockNo += 1
-            previousBlank = false
-
-            const facts = lineFacts(text)
-            if (facts.is_heading === 1) {
-              section = text.replace(/^#+\s*/, '').trim()
-              ordinal = 0
-            }
-            ordinal += 1
-
-            const textSha = sha(text)
-            if (!seenText.has(textSha)) {
-              const normalized = normalizeLine(text)
-              textBatch.push({
-                text_sha: textSha,
-                text,
-                normalized,
-                normalized_sha: sha(normalized),
-                byte_len: Buffer.byteLength(text, 'utf8'),
-                word_count: text.trim().split(/\s+/).filter(Boolean).length,
-                ...facts,
-              })
-              seenText.add(textSha)
-            }
-            lineBatch.push({
-              capture_id: captureRow.id,
-              text_sha: textSha,
-              line_no: index + 1,
-              block_no: blockNo,
-              section,
-              ordinal_in_section: ordinal,
-              relative_pos: (index + 1) / lines.length,
-            })
-            lineRows += 1
+          // The tool surface, from the sidecar written beside the prompt. Same profile, same record: the
+          // two surfaces of one observation, distinguished only by `surface`.
+          const sidecar = Bun.file(path.replace(/\.md$/, '.tools.json'))
+          if (!(await sidecar.exists())) continue
+          let tools: z.infer<typeof ToolDefs>
+          try {
+            tools = ToolDefs.parse(await sidecar.json())
+          } catch {
+            skipped += 1
+            continue
           }
 
-          // line_texts first: `lines.text_sha` has a foreign key onto it.
-          for (let i = 0; i < textBatch.length; i += LINE_BATCH) {
-            await trx
-              .insertInto('line_texts')
-              .values(textBatch.slice(i, i + LINE_BATCH))
-              .onConflict(oc => oc.column('text_sha').doNothing())
-              .execute()
-          }
-          for (let i = 0; i < lineBatch.length; i += LINE_BATCH) {
-            await trx.insertInto('lines').values(lineBatch.slice(i, i + LINE_BATCH)).execute()
-          }
+          const { entries, text } = sectionTools(tools)
+          const toolLines = text.split('\n')
+          const toolRow = await trx
+            .insertInto('captures')
+            .values(
+              CaptureFields.parse({
+                source_path: relative('.', sidecar.name ?? path),
+                version: record.cliVersion,
+                version_sort: versionSort(record.cliVersion),
+                published_at: dates[record.cliVersion] ?? null,
+                requested_model: record.requestedModel,
+                model_id: record.modelId,
+                served_model: record.servedModel,
+                entrypoint: record.ccEntrypoint ?? treeEntrypoint,
+                surface: 'tool',
+                profile_id: profileRow.id,
+                capture_date: record.captureDate,
+                cc_version: record.ccVersion,
+                // The text on THIS surface, not the prompt's: bytes and hash describe the descriptions.
+                prompt_bytes: Buffer.byteLength(text, 'utf8'),
+                prompt_sha256: sha(text),
+                tools_sha256: record.toolsSha256,
+                tool_count: tools.length,
+                upstream_status: record.upstreamStatus,
+                status: record.status,
+                exclusion_reason: record.exclusionReason,
+                line_count: toolLines.length,
+              }),
+            )
+            .onConflict(oc =>
+              oc.columns(['version', 'requested_model', 'surface', 'entrypoint', 'profile_id']).doUpdateSet(eb => ({
+                source_path: eb.ref('excluded.source_path'),
+                prompt_bytes: eb.ref('excluded.prompt_bytes'),
+                prompt_sha256: eb.ref('excluded.prompt_sha256'),
+                capture_date: eb.ref('excluded.capture_date'),
+                tools_sha256: eb.ref('excluded.tools_sha256'),
+                tool_count: eb.ref('excluded.tool_count'),
+                line_count: eb.ref('excluded.line_count'),
+              })),
+            )
+            .returning('id')
+            .executeTakeFirstOrThrow()
+
+          await trx.deleteFrom('lines').where('capture_id', '=', toolRow.id).execute()
+          lineRows += await insertLines({
+            trx,
+            captureId: toolRow.id,
+            entries,
+            totalLines: toolLines.length,
+            seen: seenText,
+          })
           captureCount += 1
         }
       })

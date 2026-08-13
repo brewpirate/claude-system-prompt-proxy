@@ -1,6 +1,6 @@
 ---
 status: "captured"
-capture_date: "2026-08-12T00:08:31.902Z"
+capture_date: "2026-08-13T19:29:27.831Z"
 cli_version: "2.1.105"
 requested_model: "claude-opus-5"
 model_id: "claude-opus-5"
@@ -9,8 +9,8 @@ cc_version: "2.1.105.67f"
 cc_entrypoint: "sdk-cli"
 prompt_bytes: 26330
 system_block_bytes: [62,26267]
-tools_sha256: "77d3be44635715548a178120e034699d35194145efce692332077b8a1bc40e8b"
-tool_count: 25
+tools_sha256: "ddda80ace82cf2a47fa445b4196dd6d1055164b3f991fb65884450a88bd51d16"
+tool_count: 23
 cc_attestation: true
 cc_workload: null
 prompt_sha256: "166c7515997130f83d5f98453d41217b30fd7754900c66fadea0014a19d475e9"

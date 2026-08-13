@@ -34,28 +34,36 @@ line_texts   the 549 distinct texts, stored once, with mechanical form facts
 line_fts     FTS5 index over line_texts.text (+ its normalized form)
 ```
 
-Current corpus:
+Snapshot (the corpus is live and grows; `bun run corpus/query.ts stats` is authoritative):
 
 | | |
 |---|---|
-| captures | 4,759 |
-| line occurrences | 589,673 |
-| distinct lines | **549** |
-| distinct after masking paths/models/dates | 478 |
-| versions | 390 |
+| captures | 4,760 |
+| line occurrences | 589,741 |
+| distinct lines | **548** |
+| distinct after masking paths/models/dates | 477 |
+| versions | 390, all dated |
 | models | 10 |
 | entrypoints | 2 (`cli`, `sdk-cli`) |
 
-`lines` is fully enumerated while `line_texts` is deduped. That is a 1,074× redundancy factor: storing text
+`lines` is fully enumerated while `line_texts` is deduped. That is a ~1,075× redundancy factor: storing text
 per occurrence would make one FTS hit return ~1,000 identical rows, and would multiply the cost of any future
 embedding pass by the same factor.
+
+**Line granularity also disposes of the normalization problem**, which is a stronger property than it
+looks. Every volatile value in a prompt — today's date, the OS/kernel string, the working directory — sits
+on its own line. So each confound contaminates exactly *one* `line_text` and leaves every other line's
+identity, lifespan and runs confound-free, automatically. At whole-prompt granularity the same problem cost
+this project a retraction and a `normalizePrompt()` pass, because one changing date moved the hash of the
+entire document. The `normalized_sha` column still exists, but only for questions about the environment
+block itself; for everything else the granularity did the work.
 
 ## Three design rules
 
 **1. Every column is mechanically derived.** No column encodes an interpretation. `has_prohibition` is a
 regex, `ends_with_period` is a character test, `caps_ratio` is arithmetic. This is deliberate: a new
 hypothesis must never require re-ingesting or re-labelling the corpus. Semantic labels, if they ever earn
-their place, attach to `line_texts.text_sha` — 549 rows that barely grow as the corpus doubles — not to
+their place, attach to `line_texts.text_sha` — ~550 rows that barely grow as the corpus doubles — not to
 captures.
 
 **2. Comparability is a join key, not a hope.** Captures are only comparable under identical conditions, and
@@ -137,10 +145,13 @@ unbroken 100-version reign:
 $ bun run corpus/query.ts versions "Assist with defensive security tasks only"
 
 50 versions · 1.0.98 → 2.1.22
-    1.0.98 – 2.0.23       10/10 models
-  ✗ 2.0.24 – 2.1.19       absent (10 models captured)
-    2.1.20 – 2.1.22       10/10 models
+    1.0.98 – 2.0.23      10/10 models        2025-08-29 → 2025-10-20  (52d)
+  ✗ 2.0.24 – 2.1.19      absent (10 models)  2025-10-20 → 2026-01-23  (3.1m)
+    2.1.20 – 2.1.22      10/10 models        2026-01-27 → 2026-01-28  (1d)
 ```
+
+That last run is the whole reason to hold publish dates: the clause was restored for **one day** before
+going for good. As a version range (`2.1.20 – 2.1.22`) that reads like a normal three-release window.
 
 Three states are kept apart, because conflating them is how this corpus produces false findings:
 
@@ -185,8 +196,26 @@ schema change — there are no migrations, because the file corpus is the source
 disposable.
 
 ```bash
-rm -f corpus/research.db* && bun run corpus/ingest.ts    # ~25s for 4,759 captures
+rm -f corpus/research.db* && bun run corpus/ingest.ts    # ~20s for 4,760 captures
 ```
 
-Optional: `corpus/versions.json` (`{"2.1.229": "2026-08-12", ...}`) supplies npm publish dates so temporal
-queries work offline. Without it `published_at` is null and version ordering still works.
+### Publish dates
+
+`corpus/versions.json` maps version → npm publish date (`{"2.1.231": "2026-08-13", ...}`). It is present
+and covers every captured version, which is what lets `versions` report durations rather than only version
+ranges — and duration is usually the finding. "Absent 2.0.24 → 2.1.19" is 96 versions of nothing in
+particular; "absent 3.1 months, then back for 1 day" is the story.
+
+Regenerate after new releases (npm's registry metadata carries every publish time, including versions that
+were unpublished afterwards):
+
+```bash
+bun -e 'const m = await fetch("https://registry.npmjs.org/@anthropic-ai/claude-code").then(r => r.json())
+  const out = {}
+  for (const [v, t] of Object.entries(m.time)) if (v !== "created" && v !== "modified") out[v] = String(t).slice(0, 10)
+  await Bun.write("corpus/versions.json", JSON.stringify(out, null, 2) + "\n")'
+```
+
+Ingest tolerates its absence — `published_at` goes null, durations disappear, and version ordering still
+works off `version_sort`. Dates are validated as `YYYY-MM-DD` at ingest, so a malformed file fails loudly
+rather than producing a database where a temporal query silently compares garbage.

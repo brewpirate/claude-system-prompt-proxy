@@ -1,19 +1,19 @@
 ---
 status: "captured"
-capture_date: "2026-08-12T19:01:47.107Z"
+capture_date: "2026-08-13T19:29:48.142Z"
 cli_version: "2.1.105"
 requested_model: "claude-fable-5"
 model_id: "claude-fable-5"
 served_model: "claude-fable-5"
 cc_version: "2.1.105.67f"
 cc_entrypoint: "sdk-cli"
-prompt_bytes: 26334
-system_block_bytes: [62,26271]
-tools_sha256: "77d3be44635715548a178120e034699d35194145efce692332077b8a1bc40e8b"
-tool_count: 25
+prompt_bytes: 26331
+system_block_bytes: [62,26268]
+tools_sha256: "ddda80ace82cf2a47fa445b4196dd6d1055164b3f991fb65884450a88bd51d16"
+tool_count: 23
 cc_attestation: true
 cc_workload: null
-prompt_sha256: "a75c87a45f2837571198b918da0a5c353dab7803b1bc4d426705fef9d6f44c02"
+prompt_sha256: "6a663db576f5692082037a87249da96d307ce9684bf5e06bbd305be79fc7b208"
 upstream_status: 200
 exclusion_reason: null
 exclusion_detail: null
@@ -225,7 +225,7 @@ You have been invoked in the following environment:
   - Is a git repository: false
  - Platform: linux
  - Shell: unknown
- - OS Version: Linux 6.12.86+deb13-amd64
+ - OS Version: Linux 6.12.76-linuxkit
  - You are powered by the model claude-fable-5.
  - The most recent Claude model family is Claude 4.6 and 4.5. Model IDs — Opus 4.6: 'claude-opus-4-6', Sonnet 4.6: 'claude-sonnet-4-6', Haiku 4.5: 'claude-haiku-4-5-20251001'. When building AI applications, default to the latest and most capable Claude models.
  - Claude Code is available as a CLI in the terminal, desktop app (Mac/Windows), web app (claude.ai/code), and IDE extensions (VS Code, JetBrains).

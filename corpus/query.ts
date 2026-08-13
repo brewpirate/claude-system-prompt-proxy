@@ -132,6 +132,18 @@ async function absent(model: string): Promise<void> {
 }
 
 /**
+ * A run's dates and how long it lasted. Duration is the reason to hold publish dates at all: "absent for
+ * 2.0.24 → 2.1.19" is 96 versions of nothing in particular, while "absent for 3 months" is the finding.
+ * Null when `corpus/versions.json` was missing at ingest, so the column degrades rather than lying.
+ */
+function dateRange(since: string | null, until: string | null): string {
+  if (since === null || until === null) return ''
+  const days = Math.round((Date.parse(until) - Date.parse(since)) / 86_400_000)
+  const held = days < 1 ? 'same day' : days < 60 ? `${days}d` : `${(days / 30.44).toFixed(1)}m`
+  return since === until ? `${since}  (${held})` : `${since} → ${until}  (${held})`
+}
+
+/**
  * Every version a matching line appears in, compressed into contiguous runs.
  *
  * `lifespan` gives first and last, which is a span, not a membership — and in this corpus the difference
@@ -169,10 +181,10 @@ async function versions(needle: string): Promise<void> {
   // into either partial adoption or a thin sample.
   const captured = await db
     .selectFrom('captures')
-    .select(['version', 'version_sort'])
+    .select(['version', 'version_sort', 'published_at'])
     .select(({ fn }) => fn.count<number>('requested_model').distinct().as('models'))
     .where('status', '=', 'captured')
-    .groupBy(['version', 'version_sort'])
+    .groupBy(['version', 'version_sort', 'published_at'])
     .orderBy('version_sort')
     .execute()
 
@@ -195,13 +207,24 @@ async function versions(needle: string): Promise<void> {
     const last = captured.findLastIndex(row => (carriers.get(row.version) ?? 0) > 0)
     const window = captured.slice(first, last + 1)
 
-    type Run = { from: string; to: string; carried: number; models: number }
+    type Run = { from: string; to: string; since: string | null; until: string | null; carried: number; models: number }
     const runs: Run[] = []
     for (const row of window) {
       const carried = carriers.get(row.version) ?? 0
       const open = runs.at(-1)
-      if (open !== undefined && open.carried === carried && open.models === row.models) open.to = row.version
-      else runs.push({ from: row.version, to: row.version, carried, models: row.models })
+      if (open !== undefined && open.carried === carried && open.models === row.models) {
+        open.to = row.version
+        open.until = row.published_at
+      } else {
+        runs.push({
+          from: row.version,
+          to: row.version,
+          since: row.published_at,
+          until: row.published_at,
+          carried,
+          models: row.models,
+        })
+      }
     }
 
     const span = `${window[0]?.version} → ${window.at(-1)?.version}`
@@ -210,8 +233,8 @@ async function versions(needle: string): Promise<void> {
     for (const run of runs) {
       const range = run.from === run.to ? run.from : `${run.from} – ${run.to}`
       const mark = run.carried === 0 ? '✗' : run.carried === run.models ? ' ' : '~'
-      const detail = run.carried === 0 ? `absent (${run.models} models captured)` : `${run.carried}/${run.models} models`
-      console.log(`  ${mark} ${range.padEnd(21)} ${detail}`)
+      const detail = run.carried === 0 ? `absent (${run.models} models)` : `${run.carried}/${run.models} models`
+      console.log(`  ${mark} ${range.padEnd(20)} ${detail.padEnd(24)} ${dateRange(run.since, run.until)}`)
     }
   }
 
