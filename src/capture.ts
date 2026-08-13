@@ -11,6 +11,7 @@ import { mkdir, rm } from 'node:fs/promises'
 import { homedir, tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import type { Options } from './config.ts'
+import { logLine } from './log.ts'
 import { renderCapture, sha256 } from './markdown.ts'
 import { startCaptureProxy, type PromptCandidate } from './proxy.ts'
 import type { ExclusionReason, RunRecord } from './record.ts'
@@ -238,7 +239,19 @@ async function writeBackCredentials(run: RunEnvironment): Promise<void> {
   const scratchCredentials = Bun.file(join(run.home, '.claude', '.credentials.json'))
   if (run.seededCredentials !== null && (await scratchCredentials.exists())) {
     const refreshed = await scratchCredentials.text()
-    if (refreshed !== run.seededCredentials) await Bun.write(run.realCredentialsPath, refreshed)
+    if (refreshed !== run.seededCredentials) {
+      // Token rotation is a leading suspect whenever "first run works, the rest hit login screens" —
+      // make every rotation visible in the run log, and make a write-back failure loud.
+      try {
+        await Bun.write(run.realCredentialsPath, refreshed)
+        logLine(`credentials: CLI refreshed the OAuth token during this run — written back to ${run.realCredentialsPath}`)
+      } catch (error) {
+        logLine(
+          `credentials: CLI refreshed the OAuth token but write-back FAILED (${error instanceof Error ? error.message : String(error)}) — subsequent runs will seed the STALE token`,
+        )
+        throw error
+      }
+    }
   }
 }
 
@@ -463,10 +476,13 @@ export async function captureOne(params: {
 }): Promise<CaptureResult> {
   const { cliVersion, model, options } = params
   // Per-run logger: elapsed-ms timestamps make the delay culprits legible (install vs TUI vs API).
+  // The run log ALWAYS receives the full stream; --debug only controls the terminal.
   const runStart = Date.now()
-  const debug: (message: string) => void = options.debug
-    ? message => process.stderr.write(`    [debug ${String(Date.now() - runStart).padStart(6)}ms ${model}] ${message}\n`)
-    : () => {}
+  const debug: (message: string) => void = message => {
+    const line = `[${String(Date.now() - runStart).padStart(6)}ms ${model}] ${message}`
+    logLine(line)
+    if (options.debug) process.stderr.write(`    [debug ${line.slice(1)}\n`)
+  }
   const proxy = startCaptureProxy({ port: options.port, log: debug })
   debug(`proxy listening at ${proxy.baseUrl}`)
 

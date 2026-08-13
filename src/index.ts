@@ -3,9 +3,10 @@
 // truthful as it goes.
 
 import { mkdir } from 'node:fs/promises'
-import { resolve } from 'node:path'
+import { join, resolve } from 'node:path'
 import { captureOne } from './capture.ts'
 import { parseOptions, versionSelection, type Options } from './config.ts'
+import { initRunLog, logLine } from './log.ts'
 import { readManifest, writeManifest } from './manifest.ts'
 import { runKey, type RunRecord } from './record.ts'
 import { ensureCli, readCliVersion, removeInstall, selectVersions, type ResolvedCli } from './versions.ts'
@@ -14,6 +15,7 @@ const INSTALL_ROOT = '.versions'
 
 function log(message: string): void {
   process.stderr.write(`${message}\n`)
+  logLine(message)
 }
 
 /** Runs for one CLI version. Returns the records so the caller can keep the manifest current. */
@@ -47,6 +49,7 @@ async function main(): Promise<number> {
   const options = parseOptions(process.argv.slice(2))
   const outDir = resolve(options.outDir)
   await mkdir(outDir, { recursive: true })
+  initRunLog(join(outDir, 'capture.log'), process.argv.slice(2))
 
   const manifest = await readManifest(outDir)
   const selection = versionSelection(options)
