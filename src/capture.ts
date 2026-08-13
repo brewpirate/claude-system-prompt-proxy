@@ -156,6 +156,15 @@ async function prepareScratchHome(): Promise<{
   seededCredentials: string | null
 }> {
   const home = join(tmpdir(), SCRATCH_HOME_NAME)
+  // Forensic: the scratch HOME is shared across runs (its path is baked into prompt bytes, so it
+  // cannot be randomized). A previous run's CLI that outlived its kill can flush state here AFTER the
+  // wipe-and-reseed below — clobbering the fresh seed and breaking the next launch's identity
+  // (observed as alternating login-screen/onboarding runs). Record what we found before wiping so a
+  // posthumous write is provable from the log.
+  const preWipeConfig = Bun.file(join(home, '.claude.json'))
+  if (await preWipeConfig.exists()) {
+    logLine(`scratch: pre-wipe .claude.json mtime=${new Date(preWipeConfig.lastModified).toISOString()} size=${preWipeConfig.size}`)
+  }
   await rm(home, { recursive: true, force: true })
   await mkdir(join(home, '.claude'), { recursive: true })
   // Enough onboarding state that a pristine config does not drop `-p` into first-run setup. The
@@ -172,7 +181,9 @@ async function prepareScratchHome(): Promise<{
   } catch {
     // No real config (API-key auth): the bare onboarding flag is all there is to seed.
   }
-  await Bun.write(join(home, '.claude.json'), `${JSON.stringify(config)}\n`)
+  const configText = `${JSON.stringify(config)}\n`
+  await Bun.write(join(home, '.claude.json'), configText)
+  logLine(`scratch: seeded .claude.json sha=${sha256(configText).slice(0, 8)} keys=[${Object.keys(config).join(',')}]`)
 
   const realCredentialsPath = join(homedir(), '.claude', '.credentials.json')
   const realCredentials = Bun.file(realCredentialsPath)
@@ -338,6 +349,15 @@ async function runCliInteractive(params: {
     return { output: `tmux new-session failed: ${started.stderr.toString().trim()}`, timedOut: false }
   }
   params.debug(`interactive: tmux session ${session} started`)
+  // The pane's root PID: kill-session only SIGNALS this tree; death is asynchronous. The finally
+  // below must wait for it, or the dying CLI's shutdown state-flush lands AFTER the next run has
+  // wiped and re-seeded the shared scratch HOME — clobbering its identity seed (observed as
+  // alternating login-screen/onboarding failures tracking the predecessor's death mode).
+  const panePid = Number(
+    Bun.spawnSync(['tmux', 'list-panes', '-t', session, '-F', '#{pane_pid}'], { stdout: 'pipe', stderr: 'pipe' })
+      .stdout.toString()
+      .trim(),
+  )
 
   const deadline = Date.now() + params.options.timeoutSeconds * 1000
   let sentMessage = false
@@ -464,8 +484,36 @@ async function runCliInteractive(params: {
     return { output: lastPane, timedOut: true }
   } finally {
     Bun.spawnSync(['tmux', 'kill-session', '-t', session], { stdout: 'pipe', stderr: 'pipe' })
+    await waitForProcessDeath(panePid, params.debug)
     await writeBackCredentials(run)
   }
+}
+
+/**
+ * Blocks until `pid` is gone (poll via signal 0), so no killed CLI outlives its run and writes into
+ * the next run's freshly seeded scratch HOME. The cap is generous — a CLI that survives 8s of SIGHUP
+ * gets escalated to SIGKILL, because a straggler is exactly the cross-run contamination this guards.
+ */
+async function waitForProcessDeath(pid: number, debug: (message: string) => void): Promise<void> {
+  if (!Number.isFinite(pid) || pid <= 0) return
+  const cap = Date.now() + 8000
+  for (let alive = true; alive; ) {
+    try {
+      process.kill(pid, 0)
+    } catch {
+      alive = false
+      break
+    }
+    if (Date.now() > cap) {
+      debug(`teardown: pane pid ${pid} still alive 8s after kill-session — escalating to SIGKILL`)
+      try {
+        process.kill(pid, 9)
+      } catch {}
+      break
+    }
+    await Bun.sleep(100)
+  }
+  debug(`teardown: CLI process tree dead — scratch HOME safe to reuse`)
 }
 
 export async function captureOne(params: {

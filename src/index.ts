@@ -18,17 +18,19 @@ function log(message: string): void {
   logLine(message)
 }
 
-/** Runs for one CLI version. Returns the records so the caller can keep the manifest current. */
+/** Runs for one CLI version. Persists each record as it lands: a sweep is interrupted far more often
+ * than it completes, and a lost record turns a real capture into an orphan .md the next run re-buys. */
 async function captureVersion(params: {
   cli: ResolvedCli
   options: Options
-  existing: Map<string, RunRecord>
+  manifest: Map<string, RunRecord>
+  outDir: string
 }): Promise<RunRecord[]> {
-  const { cli, options, existing } = params
-  const records: RunRecord[] = []
+  const { cli, options, manifest, outDir } = params
+  const attempted: RunRecord[] = []
 
   for (const model of options.models) {
-    const previous = existing.get(runKey({ cliVersion: cli.version, requestedModel: model }))
+    const previous = manifest.get(runKey({ cliVersion: cli.version, requestedModel: model }))
     // Re-running an exclusion is worth it (a model can become available; the network can come back), but
     // re-running a successful capture just burns quota for a byte-identical file.
     if (previous?.status === 'captured' && !options.force) {
@@ -40,9 +42,11 @@ async function captureVersion(params: {
     const result = await captureOne({ binPath: cli.binPath, cliVersion: cli.version, model, options })
     // Wall time on every line, debug or not: "where did the sweep's hour go" should never need a rerun.
     log(`  ${model}: ${result.summary} (${((Date.now() - startedAt) / 1000).toFixed(1)}s)`)
-    records.push(result.record)
+    manifest.set(runKey(result.record), result.record)
+    await writeManifest(outDir, manifest)
+    attempted.push(result.record)
   }
-  return records
+  return attempted
 }
 
 async function main(): Promise<number> {
@@ -67,7 +71,7 @@ async function main(): Promise<number> {
     const version = await readCliVersion('claude')
     log(`capture: ${version} (installed)`)
     const cli: ResolvedCli = { version, binPath: 'claude', installDir: null }
-    attempted.push(...(await captureVersion({ cli, options, existing: manifest })))
+    attempted.push(...(await captureVersion({ cli, options, manifest, outDir })))
   } else {
     for (const version of versions) {
       log(`capture: ${version}`)
@@ -82,17 +86,12 @@ async function main(): Promise<number> {
         continue
       }
       try {
-        attempted.push(...(await captureVersion({ cli, options, existing: manifest })))
+        attempted.push(...(await captureVersion({ cli, options, manifest, outDir })))
       } finally {
-        for (const record of attempted) manifest.set(runKey(record), record)
-        await writeManifest(outDir, manifest)
         if (!options.keepInstalls) await removeInstall(cli)
       }
     }
   }
-
-  for (const record of attempted) manifest.set(runKey(record), record)
-  await writeManifest(outDir, manifest)
 
   const captured = attempted.filter(record => record.status === 'captured')
   log('')
