@@ -146,7 +146,9 @@ async function absent(model: string): Promise<void> {
         .innerJoin('lines as l', 'l.capture_id', 'c.id')
         .select('l.text_sha')
         .select(({ fn }) => fn.count<number>('c.requested_model').distinct().as('siblings'))
-        // The surface and section the line came from, so a hole is attributable to a channel.
+        // The surface and section the line came from, so a hole is attributable to a channel. `max` picks
+        // arbitrarily for a text carried on both surfaces; measured, exactly 3 texts are (`<example>`,
+        // `</example>`, a bare fence) and all three are already below this query's 60-byte floor.
         .select(({ fn }) => fn.max('c.surface').as('surface'))
         .select(({ fn }) => fn.max('l.section').as('section'))
         .where('c.requested_model', '!=', model)

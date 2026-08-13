@@ -226,7 +226,7 @@ async function insertLines(params: {
 }
 
 /** Non-blank prompt lines, each tagged with the nearest preceding markdown heading. */
-function sectionPrompt(lines: string[]): SectionedLine[] {
+export function sectionPrompt(lines: string[]): SectionedLine[] {
   const entries: SectionedLine[] = []
   let section: string | null = null
   for (const [index, text] of lines.entries()) {
@@ -243,7 +243,7 @@ function sectionPrompt(lines: string[]): SectionedLine[] {
  * blob granularity would collapse the difference back to sha-inequality, which the sidecar already gives.
  * Line-split is what makes "which models' Bash lacks the output-visibility warning" a query.
  */
-function sectionTools(tools: z.infer<typeof ToolDefs>): { entries: SectionedLine[]; text: string } {
+export function sectionTools(tools: z.infer<typeof ToolDefs>): { entries: SectionedLine[]; text: string } {
   const entries: SectionedLine[] = []
   const document: string[] = []
   for (const tool of tools) {

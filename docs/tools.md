@@ -1,7 +1,7 @@
 # Claude Code tool evolution
 
 What the tool definitions the CLI sends — names, descriptions, input schemas — did across
-369 CLI versions (1.0.0 → 2.1.229), tracked separately from the
+389 CLI versions (1.0.0 → 2.1.229), tracked separately from the
 system prompt because they change independently of it.
 
 Generated 2026-08-13 by `bun run tools` — do not edit by hand; regenerate instead.
@@ -89,10 +89,15 @@ compared across the gap.
 - `1.0.85 → 1.0.86` schema: TodoWrite · desc: TodoWrite
 - `1.0.88 → 1.0.89` schema: TodoWrite · desc: TodoWrite
 - `1.0.96 → 1.0.98` −LS · desc: Task, Bash, Read
-- `1.0.98 → 1.0.103` schema: Bash · desc: Bash
-- `1.0.107 → 1.0.114` KillBash→KillShell · desc: Task, Bash
-- `1.0.117 → 1.0.125` +SlashCommand · schema: Bash · desc: Bash
-- `1.0.125 → 1.0.128` schema: Bash · desc: Bash
+- `1.0.100 → 1.0.102` schema: Bash
+- `1.0.102 → 1.0.103` desc: Bash
+- `1.0.107 → 1.0.108` desc: Bash
+- `1.0.110 → 1.0.111` desc: Task
+- `1.0.112 → 1.0.113` KillBash→KillShell
+- `1.0.120 → 1.0.122` +SlashCommand · desc: Bash
+- `1.0.123 → 1.0.124` schema: Bash · desc: Bash
+- `1.0.124 → 1.0.125` schema: Bash · desc: Bash
+- `1.0.127 → 1.0.128` schema: Bash · desc: Bash
 - `1.0.128 → 2.0.0` −MultiEdit · desc: Bash
 - `2.0.1 → 2.0.2` desc: 4 tools reworded
 - `2.0.3 → 2.0.5` desc: 4 tools reworded
@@ -174,8 +179,7 @@ compared across the gap.
 - `2.1.90 → 2.1.91` desc: Edit
 - `2.1.92 → 2.1.94` desc: Agent
 - `2.1.100 → 2.1.101` +ScheduleWakeup · desc: TaskOutput
-- `2.1.104 → 2.1.105` +ListMcpResourcesTool +ReadMcpResourceTool · schema: EnterWorktree · desc: Agent, EnterWorktree
-- `2.1.105 → 2.1.107` −ListMcpResourcesTool −ReadMcpResourceTool
+- `2.1.104 → 2.1.105` schema: EnterWorktree · desc: Agent, EnterWorktree
 - `2.1.107 → 2.1.108` desc: Bash
 - `2.1.108 → 2.1.109` +ListMcpResourcesTool +ReadMcpResourceTool
 - `2.1.110 → 2.1.111` −ListMcpResourcesTool −ReadMcpResourceTool · schema: Skill · desc: Agent, Bash, Skill
@@ -224,33 +228,33 @@ compared across the gap.
 - `2.1.226 → 2.1.227` schema: Agent, SendMessage · desc: Agent
 - `2.1.228 → 2.1.229` desc: Workflow
 
-175 of 368 transitions changed the toolset.
+179 of 388 transitions changed the toolset.
 
 ## Lifespans (claude-opus-5)
 
 | tool | first | last | versions | desc revisions | schema revisions | |
 | --- | --- | --- | ---: | ---: | ---: | --- |
-| Bash | 1.0.0 | 2.1.229 | 368 | 61 | 12 | active |
-| Edit | 1.0.0 | 2.1.229 | 368 | 6 | 4 | active |
-| Glob | 1.0.0 | 2.1.161 | 308 | 5 | 1 | **removed** |
-| Grep | 1.0.0 | 2.1.161 | 308 | 3 | 7 | **removed** |
+| Bash | 1.0.0 | 2.1.229 | 388 | 63 | 13 | active |
+| Edit | 1.0.0 | 2.1.229 | 388 | 6 | 4 | active |
+| Glob | 1.0.0 | 2.1.161 | 328 | 5 | 1 | **removed** |
+| Grep | 1.0.0 | 2.1.161 | 328 | 3 | 7 | **removed** |
 | LS | 1.0.0 | 1.0.96 | 94 | 0 | 0 | **removed** |
-| MultiEdit | 1.0.0 | 1.0.128 | 101 | 2 | 1 | **removed** |
-| NotebookEdit | 1.0.0 | 2.1.229 | 368 | 1 | 3 | active |
+| MultiEdit | 1.0.0 | 1.0.128 | 121 | 2 | 1 | **removed** |
+| NotebookEdit | 1.0.0 | 2.1.229 | 388 | 1 | 3 | active |
 | NotebookRead | 1.0.0 | 1.0.67 | 66 | 0 | 1 | **removed** |
-| Read | 1.0.0 | 2.1.229 | 368 | 12 | 3 | active |
-| Task | 1.0.0 | 2.1.62 | 227 | 35 | 10 | **removed** |
+| Read | 1.0.0 | 2.1.229 | 388 | 12 | 3 | active |
+| Task | 1.0.0 | 2.1.62 | 247 | 35 | 10 | **removed** |
 | TodoRead | 1.0.0 | 1.0.43 | 42 | 0 | 1 | **removed** |
-| TodoWrite | 1.0.0 | 2.1.141 | 290 | 6 | 4 | **removed** |
-| WebFetch | 1.0.0 | 2.1.229 | 368 | 7 | 1 | active |
-| WebSearch | 1.0.0 | 2.1.229 | 368 | 7 | 1 | active |
-| Write | 1.0.0 | 2.1.229 | 368 | 3 | 1 | active |
+| TodoWrite | 1.0.0 | 2.1.141 | 310 | 6 | 4 | **removed** |
+| WebFetch | 1.0.0 | 2.1.229 | 388 | 7 | 1 | active |
+| WebSearch | 1.0.0 | 2.1.229 | 388 | 7 | 1 | active |
+| Write | 1.0.0 | 2.1.229 | 388 | 3 | 1 | active |
 | exit_plan_mode | 1.0.19 | 1.0.56 | 38 | 1 | 0 | **removed** |
-| ExitPlanMode | 1.0.57 | 2.1.186 | 274 | 8 | 11 | **removed** |
-| BashOutput | 1.0.72 | 2.0.64 | 88 | 2 | 0 | **removed** |
-| KillBash | 1.0.72 | 1.0.107 | 27 | 0 | 0 | **removed** |
-| KillShell | 1.0.114 | 2.1.18 | 92 | 1 | 1 | **removed** |
-| SlashCommand | 1.0.125 | 2.0.72 | 67 | 5 | 0 | **removed** |
+| ExitPlanMode | 1.0.57 | 2.1.186 | 294 | 8 | 11 | **removed** |
+| BashOutput | 1.0.72 | 2.0.64 | 108 | 2 | 0 | **removed** |
+| KillBash | 1.0.72 | 1.0.112 | 36 | 0 | 0 | **removed** |
+| KillShell | 1.0.113 | 2.1.18 | 103 | 1 | 1 | **removed** |
+| SlashCommand | 1.0.122 | 2.0.72 | 72 | 5 | 0 | **removed** |
 | Skill | 2.0.20 | 2.1.229 | 251 | 10 | 4 | active |
 | EnterPlanMode | 2.0.51 | 2.1.186 | 185 | 4 | 1 | **removed** |
 | AgentOutputTool | 2.0.60 | 2.0.64 | 5 | 0 | 0 | **removed** |
@@ -266,8 +270,8 @@ compared across the gap.
 | CronList | 2.1.72 | 2.1.229 | 134 | 1 | 0 | active |
 | ExitWorktree | 2.1.72 | 2.1.229 | 134 | 0 | 0 | active |
 | ScheduleWakeup | 2.1.101 | 2.1.229 | 110 | 3 | 1 | active |
-| ListMcpResourcesTool | 2.1.105 | 2.1.140 | 20 | 0 | 0 | **removed** |
-| ReadMcpResourceTool | 2.1.105 | 2.1.140 | 20 | 0 | 0 | **removed** |
+| ListMcpResourcesTool | 2.1.109 | 2.1.140 | 19 | 0 | 0 | **removed** |
+| ReadMcpResourceTool | 2.1.109 | 2.1.140 | 19 | 0 | 0 | **removed** |
 | TaskCreate | 2.1.142 | 2.1.229 | 78 | 0 | 0 | active |
 | TaskGet | 2.1.142 | 2.1.229 | 78 | 0 | 0 | active |
 | TaskList | 2.1.142 | 2.1.229 | 78 | 0 | 0 | active |

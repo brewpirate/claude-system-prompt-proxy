@@ -8,7 +8,7 @@
     "capture-system-prompt": "src/index.ts"
   },
   "scripts": {
-    "docs": "",
+    "docs": "bun run models && bun run version-docs && bun run tools && bun run lineage && bun run releases && bun run report",
     "capture": "bun run src/index.ts",
     "report": "bun run src/report.ts",
     "lineage": "bun run src/lineage.ts",
