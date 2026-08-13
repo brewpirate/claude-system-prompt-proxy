@@ -23,33 +23,33 @@ Generated 2026-08-13 by `bun run models` — regenerate, don't edit. Spine: sdk-
 
 ## Prompt timeline
 
-Color legend: **amber** claude-code era · **blue** sdk-legacy era · **green** harness era — identical in every dossier.
+Era colors (background): **amber** claude-code · **blue** sdk-legacy · **green** harness. Event glyphs: 🟢 section added · 🔴 section removed · 🟠 rewrite in place · 🔷 family flip · ⚪ first capture.
 
 ```mermaid
 %%{init: {'theme':'base','themeVariables':{'cScale0':'#b45309','cScaleLabel0':'#ffffff','cScale1':'#1d4ed8','cScaleLabel1':'#ffffff','cScale2':'#047857','cScaleLabel2':'#ffffff'}}}%%
 timeline TD
     title claude-opus-4-5 — family eras and structural events
     section claude-code era
-        1.0.0<br>2025-05-22 : first capture, 12.7KB
-        1.0.106<br>2025-09-04 : adds Professional objectivity
+        1.0.0<br>2025-05-22 : ⚪ first capture, 12.7KB
+        1.0.106<br>2025-09-04 : 🟢 adds Professional objectivity
     section sdk-legacy era
-        1.0.128<br>2025-09-27 : sdk-legacy family begins
-        2.0.0<br>2025-09-29 : removes Following conventions, Code style
-        2.0.11<br>2025-10-08 : removes Proactiveness
-        2.0.43<br>2025-11-17 : adds Planning without timelines
-        2.0.45<br>2025-11-18 : adds Looking up your own documentation
-        2.0.47<br>2025-11-19 : 1.2KB rewrite in place
-        2.0.71<br>2025-12-16 : adds Asking questions as you work
-        2.0.77<br>2026-01-06 : removes Looking up your own documentation
-        2.1.9<br>2026-01-15 : adds No time estimates : removes Planning without timelines
-        2.1.53<br>2026-02-24 : adds System, Executing actions with care (+2 more) : removes Professional objectivity, No time estimates (+4 more)
-        2.1.59<br>2026-02-25 : adds auto memory
-        2.1.78<br>2026-03-17 : adds Output efficiency
-        2.1.83<br>2026-03-24 : 10.3KB rewrite in place
-        2.1.89<br>2026-03-31 : adds Session-specific guidance
-        2.1.100<br>2026-04-10 : removes Output efficiency
-        2.1.111<br>2026-04-16 : adds Text output (does not apply to tool calls)
-        2.1.120<br>2026-04-24 : adds Context management
+        1.0.128<br>2025-09-27 : 🔷 sdk-legacy family begins
+        2.0.0<br>2025-09-29 : 🔴 removes Following conventions, Code style
+        2.0.11<br>2025-10-08 : 🔴 removes Proactiveness
+        2.0.43<br>2025-11-17 : 🟢 adds Planning without timelines
+        2.0.45<br>2025-11-18 : 🟢 adds Looking up your own documentation
+        2.0.47<br>2025-11-19 : 🟠 1.2KB rewrite in place
+        2.0.71<br>2025-12-16 : 🟢 adds Asking questions as you work
+        2.0.77<br>2026-01-06 : 🔴 removes Looking up your own documentation
+        2.1.9<br>2026-01-15 : 🟢 adds No time estimates : 🔴 removes Planning without timelines
+        2.1.53<br>2026-02-24 : 🟢 adds System, Executing actions with care (+2 more) : 🔴 removes Professional objectivity, No time estimates (+4 more)
+        2.1.59<br>2026-02-25 : 🟢 adds auto memory
+        2.1.78<br>2026-03-17 : 🟢 adds Output efficiency
+        2.1.83<br>2026-03-24 : 🟠 10.3KB rewrite in place
+        2.1.89<br>2026-03-31 : 🟢 adds Session-specific guidance
+        2.1.100<br>2026-04-10 : 🔴 removes Output efficiency
+        2.1.111<br>2026-04-16 : 🟢 adds Text output (does not apply to tool calls)
+        2.1.120<br>2026-04-24 : 🟢 adds Context management
 ```
 
 Full change-point table (the diagram shows structural events only; rewordings appear below):

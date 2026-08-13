@@ -125,9 +125,14 @@ function mermaidTimeline(model: string, points: SpineRow[]): string[] {
   }
 
   const entries: { row: SpineRow; events: string[] }[] = []
+  // Event-type color coding. Mermaid timelines have NO per-event styling (colors bind to sections,
+  // and GitHub's strict securityLevel strips inline HTML), so colored glyph prefixes are the one
+  // event-level channel that renders everywhere. Glyph color is a separate visual channel from the
+  // section-background era colors — glyph = what happened, background = which era.
+  const GLYPH = { add: '🟢', remove: '🔴', rewrite: '🟠', era: '🔷', birth: '⚪' } as const
   for (const [index, row] of points.entries()) {
     if (index === 0) {
-      entries.push({ row, events: [`first capture, ${(row.bytes / 1024).toFixed(1)}KB`] })
+      entries.push({ row, events: [`${GLYPH.birth} first capture, ${(row.bytes / 1024).toFixed(1)}KB`] })
       continue
     }
     const previous = points[index - 1]!
@@ -135,11 +140,11 @@ function mermaidTimeline(model: string, points: SpineRow[]): string[] {
     const removed = [...previous.sections.keys()].filter(s => !row.sections.has(s))
     const delta = row.bytes - previous.bytes
     const events: string[] = []
-    if (row.family !== previous.family) events.push(`${row.family} family begins`)
-    if (added.length > 0) events.push(named('adds', added))
-    if (removed.length > 0) events.push(named('removes', removed))
+    if (row.family !== previous.family) events.push(`${GLYPH.era} ${row.family} family begins`)
+    if (added.length > 0) events.push(`${GLYPH.add} ${named('adds', added)}`)
+    if (removed.length > 0) events.push(`${GLYPH.remove} ${named('removes', removed)}`)
     if (events.length === 0 && Math.abs(delta) >= 1000) {
-      events.push(`${(delta / 1024).toFixed(1)}KB rewrite in place`)
+      events.push(`${GLYPH.rewrite} ${(delta / 1024).toFixed(1)}KB rewrite in place`)
     }
     if (events.length > 0) entries.push({ row, events })
   }
@@ -157,7 +162,8 @@ function mermaidTimeline(model: string, points: SpineRow[]): string[] {
     "'cScale1':'#1d4ed8','cScaleLabel1':'#ffffff'," +
     "'cScale2':'#047857','cScaleLabel2':'#ffffff'}}}%%"
   const lines = [
-    'Color legend: **amber** claude-code era · **blue** sdk-legacy era · **green** harness era — identical in every dossier.',
+    'Era colors (background): **amber** claude-code · **blue** sdk-legacy · **green** harness. ' +
+      'Event glyphs: 🟢 section added · 🔴 section removed · 🟠 rewrite in place · 🔷 family flip · ⚪ first capture.',
     '',
     '```mermaid',
     THEME,
