@@ -271,7 +271,6 @@ async function main(): Promise<void> {
   // Kysely for every write: the DB type then guards column names and types at compile time, so a schema
   // change is a build error rather than a silent runtime break. Measured against raw prepared statements
   // it costs ~0.6s over 589k rows on a 16s ingest — noise, and worth it for the type safety.
-  const LINE_BATCH = 500
 
   const seenText = new Set<string>()
   let captureCount = 0
@@ -442,6 +441,23 @@ async function main(): Promise<void> {
 
   raw.run(REBUILD_FTS_SQL)
 
+  // Checkpoint before closing, and verify from disk rather than from the in-process counters.
+  //
+  // WHY: `synchronous = NORMAL` lets commits sit in the WAL, and closing the handle does not reliably
+  // fold them into the database file. This silently lost 92% of an ingest — the run reported 9,520
+  // captures, and 400 survived the process exit. In-process counters are claims about what was executed;
+  // only a post-checkpoint read is evidence of what persisted, so the summary now reports the latter and
+  // fails loudly when they disagree.
+  raw.run('PRAGMA wal_checkpoint(TRUNCATE)')
+
+  const persisted = await db
+    .selectFrom('captures')
+    .select(({ fn }) => fn.countAll<number>().as('n'))
+    .executeTakeFirst()
+  const lines = await db
+    .selectFrom('lines')
+    .select(({ fn }) => fn.countAll<number>().as('n'))
+    .executeTakeFirst()
   const texts = await db
     .selectFrom('line_texts')
     .select(({ fn }) => fn.countAll<number>().as('n'))
@@ -452,10 +468,17 @@ async function main(): Promise<void> {
     .executeTakeFirst()
 
   process.stderr.write(
-    `\ningest: ${captureCount} captures · ${lineRows} line rows · ${texts?.n ?? 0} distinct texts · ` +
+    `\ningest: ${persisted?.n ?? 0} captures · ${lines?.n ?? 0} line rows · ${texts?.n ?? 0} distinct texts · ` +
       `${profiles?.n ?? 0} profiles${skipped > 0 ? ` · ${skipped} unparseable skipped` : ''}\n`,
   )
   await db.destroy()
+
+  if ((persisted?.n ?? 0) !== captureCount || (lines?.n ?? 0) !== lineRows) {
+    throw new Error(
+      `ingest wrote ${captureCount} captures / ${lineRows} lines but ${persisted?.n ?? 0} / ${lines?.n ?? 0} ` +
+        `persisted — the database did not durably accept the run`,
+    )
+  }
 }
 
 if (import.meta.main) await main()

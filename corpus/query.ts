@@ -24,12 +24,35 @@ import { openDb, assertSchema } from './schema.ts'
 
 const NEEDS_ARGUMENT = ['clause', 'versions', 'lifespan', 'search'] as const
 const Command = z.enum(['stats', 'clause', 'absent', 'versions', 'lifespan', 'search', 'unpunctuated'])
+/**
+ * Optional third argument. The corpus holds two instruction channels — the system prompt and the tool
+ * descriptions — and a line's channel changes what a result means, so queries that answer "which models
+ * carry this" either filter to one surface or label every row with the surface it came from. Silently
+ * mixing them is how you conclude a model lacks a rule that lives in its tool descriptions.
+ */
+const Surface = z.enum(['system', 'tool'])
 const Args = z
-  .object({ command: Command, argument: z.string().min(1).optional() })
+  .object({ command: Command, argument: z.string().min(1).optional(), surface: Surface.optional() })
   .refine(
     args => !NEEDS_ARGUMENT.includes(args.command as (typeof NEEDS_ARGUMENT)[number]) || args.argument !== undefined,
     { message: 'this command requires a search argument' },
   )
+
+const parsed = Args.safeParse({
+  command: process.argv[2],
+  argument: process.argv[3],
+  surface: process.argv[4],
+})
+if (!parsed.success) {
+  process.stderr.write(
+    `${z.prettifyError(parsed.error)}\n\n` +
+      `usage: bun run corpus/query.ts <${Command.options.join('|')}> [arg] [${Surface.options.join('|')}]\n`,
+  )
+  process.exit(1)
+}
+const args = parsed.data
+/** Undefined means "both channels", and every affected query then labels which one each row came from. */
+const surface = args.surface
 
 const { db, raw } = openDb('corpus/research.db')
 assertSchema(raw)
@@ -65,11 +88,12 @@ async function clause(needle: string): Promise<void> {
     .selectFrom('captures as c')
     .innerJoin('lines as l', 'l.capture_id', 'c.id')
     .innerJoin('line_texts as t', 't.text_sha', 'l.text_sha')
-    .select(['c.requested_model', 'c.entrypoint'])
+    .select(['c.requested_model', 'c.entrypoint', 'c.surface', 'l.section'])
     .distinct()
     .where('c.version_sort', '=', newest)
     .where('c.status', '=', 'captured')
     .where('t.text', 'like', `%${needle}%`)
+    .$if(surface !== undefined, qb => qb.where('c.surface', '=', surface!))
     .execute()
   const all = await db
     .selectFrom('captures')
@@ -77,14 +101,23 @@ async function clause(needle: string): Promise<void> {
     .distinct()
     .where('version_sort', '=', newest)
     .where('status', '=', 'captured')
+    .$if(surface !== undefined, qb => qb.where('surface', '=', surface!))
     .orderBy('requested_model')
     .execute()
 
-  const have = new Set(hits.map(row => `${row.requested_model}|${row.entrypoint}`))
-  console.log(`newest captured version — "${needle}"\n`)
+  // Keyed by model+entrypoint; the value records WHERE the hit was, so a tool-description match is never
+  // read as a system-prompt one.
+  const have = new Map<string, string>()
+  for (const row of hits) {
+    const where = row.surface === 'tool' ? `tool:${row.section ?? '?'}` : 'system'
+    const key = `${row.requested_model}|${row.entrypoint}`
+    have.set(key, have.has(key) && have.get(key) !== where ? `${have.get(key)}, ${where}` : where)
+  }
+  console.log(`newest captured version — "${needle}"${surface === undefined ? '' : ` (surface: ${surface})`}\n`)
   for (const row of all) {
-    const mark = have.has(`${row.requested_model}|${row.entrypoint}`) ? 'YES' : ' — '
-    console.log(`  ${mark}  ${row.requested_model} (${row.entrypoint})`)
+    const key = `${row.requested_model}|${row.entrypoint}`
+    const mark = have.has(key) ? 'YES' : ' — '
+    console.log(`  ${mark}  ${row.requested_model.padEnd(18)} (${row.entrypoint})  ${have.get(key) ?? ''}`)
   }
   console.log('\nnote: exact substring. A model may express the same rule in other words — cross-check with `search`.')
 }
@@ -104,7 +137,8 @@ async function absent(model: string): Promise<void> {
         .select('l.text_sha')
         .distinct()
         .where('c.requested_model', '=', model)
-        .where('c.version_sort', '=', newest),
+        .where('c.version_sort', '=', newest)
+        .$if(surface !== undefined, qb2 => qb2.where('c.surface', '=', surface!)),
     )
     .with('theirs', qb =>
       qb
@@ -112,13 +146,17 @@ async function absent(model: string): Promise<void> {
         .innerJoin('lines as l', 'l.capture_id', 'c.id')
         .select('l.text_sha')
         .select(({ fn }) => fn.count<number>('c.requested_model').distinct().as('siblings'))
+        // The surface and section the line came from, so a hole is attributable to a channel.
+        .select(({ fn }) => fn.max('c.surface').as('surface'))
+        .select(({ fn }) => fn.max('l.section').as('section'))
         .where('c.requested_model', '!=', model)
         .where('c.version_sort', '=', newest)
+        .$if(surface !== undefined, qb2 => qb2.where('c.surface', '=', surface!))
         .groupBy('l.text_sha'),
     )
     .selectFrom('theirs')
     .innerJoin('line_texts as t', 't.text_sha', 'theirs.text_sha')
-    .select(['t.text', 'theirs.siblings'])
+    .select(['t.text', 'theirs.siblings', 'theirs.surface', 'theirs.section'])
     .where('theirs.text_sha', 'not in', eb => eb.selectFrom('mine').select('mine.text_sha'))
     .where('t.is_heading', '=', 0)
     .where('t.byte_len', '>', 60)
@@ -127,8 +165,12 @@ async function absent(model: string): Promise<void> {
     .limit(25)
     .execute()
 
-  console.log(`lines ${model}'s siblings have and it lacks (newest version):\n`)
-  for (const row of rows) console.log(`  [${row.siblings} models] ${row.text.slice(0, 150)}`)
+  const scope = surface === undefined ? '' : ` on the ${surface} surface`
+  console.log(`lines ${model}'s siblings have and it lacks (newest version)${scope}:\n`)
+  for (const row of rows) {
+    const where = row.surface === 'tool' ? `tool:${row.section ?? '?'}` : 'system'
+    console.log(`  [${row.siblings}] ${where.padEnd(16)} ${row.text.slice(0, 120)}`)
+  }
 }
 
 /**
@@ -349,15 +391,7 @@ async function unpunctuated(): Promise<void> {
   for (const row of rows) console.log(`  ${row.versions}v ${row.models}m  ${row.text.slice(0, 140)}`)
 }
 
-const parsed = Args.safeParse({ command: process.argv[2], argument: process.argv[3] })
-if (!parsed.success) {
-  process.stderr.write(
-    `${z.prettifyError(parsed.error)}\n\nusage: bun run corpus/query.ts <${Command.options.join('|')}> [arg]\n`,
-  )
-  process.exit(1)
-}
-
-const { command, argument } = parsed.data
+const { command, argument } = args
 switch (command) {
   case 'stats': await stats(); break
   case 'clause': await clause(argument ?? ''); break

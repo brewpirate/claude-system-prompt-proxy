@@ -2,14 +2,14 @@
 
 The `captures/` and `captures-cli/` trees are the evidence: one markdown file per CLI version × model ×
 entrypoint, byte-exact, written by the proxy. This directory builds a queryable **index over** those files.
-It is not a replacement for them — if `research.db` is deleted it is rebuilt from the captures in about 25
-seconds, and nothing is lost.
+It is not a replacement for them — if `research.db` is deleted it is rebuilt from the captures in about two
+minutes, and nothing is lost.
 
-The problem it solves is navigation, not scale. 4,759 captures is 444 MB on disk but only **549 distinct
-lines of text**; the corpus is enormous in observations and tiny in content. Before this, every question
-("which models still carry this rule?", "when did that sentence disappear?") meant writing a new script and
-reading its output by hand. Those scripts produced findings that were later retracted, because a script that
-answers one question silently answers a slightly different one.
+The problem it solves is navigation, not scale. 4,760 captures across two surfaces are 444 MB on disk but hold
+only **2,063 distinct lines of text**; the corpus is enormous in observations and tiny in content. Before
+this, every question ("which models still carry this rule?", "when did that sentence disappear?") meant
+writing a new script and reading its output by hand. Those scripts produced findings that were later
+retracted, because a script that answers one question silently answers a slightly different one.
 
 ## Quickstart
 
@@ -28,27 +28,61 @@ bun run corpus/query.ts unpunctuated
 
 ```
 profiles     capture conditions (container, isolation, flag freeze) — the comparability join key
-captures     one row per (version × model × entrypoint × profile) observation
-lines        one row per line per capture — 589,673 rows, text referenced by hash
-line_texts   the 549 distinct texts, stored once, with mechanical form facts
+captures     one row per (version × model × entrypoint × surface × profile) observation
+lines        one row per line per capture, text referenced by hash
+line_texts   the distinct texts, stored once, with mechanical form facts
 line_fts     FTS5 index over line_texts.text (+ its normalized form)
 ```
+
+### Two surfaces
+
+`surface` distinguishes the two instruction channels, and it is not a detail: **tool descriptions are the
+larger one** — ~72 KB against ~9 KB of system prompt, 2.37 M of the 2.96 M line rows. Tool text is ingested
+line-split with `section` holding the tool name, exactly as prompt lines are sectioned by heading, so
+`absent`, `versions`, `clause` and FTS work over it unchanged.
+
+Line-split rather than one blob per tool, deliberately: per-model variants differ by single lines, and blob
+granularity collapses that to sha-inequality, which the `.tools.json` sidecar already gives you for free.
+Line-split is what makes this a query:
+
+```
+$ bun run corpus/query.ts clause "NEVER run destructive git commands" tool
+   —   claude-fable-5     (cli)
+  YES  claude-haiku-4-5   (cli)  tool:Bash
+  YES  claude-opus-4-5    (cli)  tool:Bash
+   —   claude-opus-4-8    (cli)
+   —   claude-opus-5      (cli)
+  YES  claude-sonnet-5    (cli)  tool:Bash
+```
+
+Seven legacy models get that guard; the three Harness-family models do not. Their whole `Bash` description
+is **14 lines against 99**. The same split the system prompt shows, in the channel that carries eight times
+more text.
+
+Queries that answer "which models carry this" take an optional third argument, `system` or `tool`. Omit it
+and rows are labelled with the surface they came from — a tool-description match must never be read as a
+system-prompt one, which is the mistake that makes a model look like it lacks a rule it has.
+
+`WaitForMcpServers` is excluded at ingest. It appears in 11 of 4,760 sidecars, **ten of them for a single
+model** at scattered versions — an MCP startup race against capture order, not a version-gated feature.
+Ingested, `absent` and `versions` would report that race as a finding.
 
 Snapshot (the corpus is live and grows; `bun run corpus/query.ts stats` is authoritative):
 
 | | |
 |---|---|
-| captures | 4,760 |
-| line occurrences | 589,741 |
-| distinct lines | **548** |
-| distinct after masking paths/models/dates | 477 |
+| captures | 9,520 (4,760 × 2 surfaces) |
+| line occurrences | 2,960,047 |
+| — of which tool descriptions | 2,372,629 (80%) |
+| distinct lines | **2,063** |
+| distinct after masking paths/models/dates | 1,912 |
 | versions | 390, all dated |
 | models | 10 |
 | entrypoints | 2 (`cli`, `sdk-cli`) |
 
-`lines` is fully enumerated while `line_texts` is deduped. That is a ~1,075× redundancy factor: storing text
-per occurrence would make one FTS hit return ~1,000 identical rows, and would multiply the cost of any future
-embedding pass by the same factor.
+`lines` is fully enumerated while `line_texts` is deduped — a ~1,435× redundancy factor. Storing text per
+occurrence would make one FTS hit return a thousand identical rows, and would multiply the cost of any
+future embedding pass by the same factor.
 
 **Line granularity also disposes of the normalization problem**, which is a stronger property than it
 looks. Every volatile value in a prompt — today's date, the OS/kernel string, the working directory — sits
@@ -195,8 +229,14 @@ schema change reproduces the same rows. Deleting `research.db` and rebuilding is
 schema change — there are no migrations, because the file corpus is the source and the database is
 disposable.
 
+Ingest checkpoints the WAL and then **counts what is on disk**, failing if that disagrees with what it
+inserted. This is not defensive decoration: with `synchronous = NORMAL`, closing the handle did not reliably
+fold committed WAL frames into the database file, and one run reported 9,520 captures while 400 survived the
+process exit. Every count in the summary is now a post-checkpoint read, so the number printed is the number
+that persisted.
+
 ```bash
-rm -f corpus/research.db* && bun run corpus/ingest.ts    # ~20s for 4,760 captures
+rm -f corpus/research.db* && bun run corpus/ingest.ts    # ~2min for 9,520 captures (both surfaces)
 ```
 
 ### Publish dates
