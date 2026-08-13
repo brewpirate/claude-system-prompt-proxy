@@ -1,0 +1,243 @@
+#!/usr/bin/env bun
+// Per-model dossiers -> docs/models/<model>.md, one command.
+//
+// Every other report slices the corpus by question (transitions, lineages, tools, releases). This one
+// slices by MODEL, because that is how people actually ask: "what is opus-5's story?". Each dossier is
+// the model's spine timeline (dated via corpus/versions.json), its change-points, its durable content,
+// its position relative to the fleet at the newest build, and its entrypoint parity — all mechanical,
+// all regenerable.
+
+import { readdir, mkdir } from 'node:fs/promises'
+import { join } from 'node:path'
+import { parseCapture, sha256 } from './markdown.ts'
+import { sectionsOf, familyOf, normalizePrompt } from './report.ts'
+import { unitsOf, buildLineages } from './lineage.ts'
+import { loadSidecar } from './tools.ts'
+import { compareVersions } from './versions.ts'
+
+const EXCLUDED_SUBDIR = '_excluded'
+const OUTPUT_DIR = new URL('../docs/models', import.meta.url).pathname
+const VERSIONS_JSON = new URL('../corpus/versions.json', import.meta.url).pathname
+const TOP_LINEAGES = 10
+
+/**
+ * Launch builds, curated: the corpus cannot derive "launch" mechanically (old CLIs compose prompts for
+ * models that do not exist yet), so these come from the changelog [C] and the launch-signature analysis
+ * in docs/prompt-evolution.md. Models absent here predate the corpus (1.0.0, May 2025).
+ */
+const LAUNCH_BUILDS: Record<string, { build: string; basis: string }> = {
+  'claude-opus-4-6': { build: '2.1.31', basis: 'freeze-window analysis [V]' },
+  'claude-sonnet-4-6': { build: '2.1.45', basis: 'single-model launch signature [V]' },
+  'claude-opus-4-7': { build: '2.1.111', basis: 'launch clear-out event [V]' },
+  'claude-opus-4-8': { build: '2.1.154', basis: 'changelog, same build as Harness rewrite [C]' },
+  'claude-fable-5': { build: '2.1.166', basis: 'first post-freeze build [I]' },
+  'claude-sonnet-5': { build: '2.1.191', basis: 'first post-freeze build [I]' },
+  'claude-opus-5': { build: '2.1.219', basis: 'changelog: "now the default Opus model" [C]' },
+}
+
+type SpineRow = {
+  version: string
+  date: string | null
+  bytes: number
+  sha: string
+  family: string
+  sections: Map<string, string>
+  promptText: string
+}
+
+async function loadDates(): Promise<Record<string, string>> {
+  try {
+    return await Bun.file(VERSIONS_JSON).json()
+  } catch {
+    return {}
+  }
+}
+
+async function loadSpine(outDir: string, model: string, dates: Record<string, string>): Promise<SpineRow[]> {
+  const rows: SpineRow[] = []
+  for (const entry of await readdir(outDir, { withFileTypes: true })) {
+    if (!entry.isDirectory() || entry.name === EXCLUDED_SUBDIR) continue
+    const file = Bun.file(join(outDir, entry.name, `${model}.md`))
+    if (!(await file.exists())) continue
+    const { record, promptText } = parseCapture(await file.text())
+    if (record.status !== 'captured') continue
+    const sections = sectionsOf(promptText)
+    rows.push({
+      version: entry.name,
+      date: dates[entry.name] ?? null,
+      bytes: record.promptBytes,
+      sha: sha256(normalizePrompt(promptText)),
+      family: familyOf(promptText, sections),
+      sections,
+      promptText,
+    })
+  }
+  return rows.sort((a, b) => compareVersions(a.version, b.version))
+}
+
+/** Rows where the (normalized) prompt differs from its predecessor — the model's own history. */
+function changePoints(spine: SpineRow[]): SpineRow[] {
+  return spine.filter((row, index) => index === 0 || row.sha !== spine[index - 1]!.sha)
+}
+
+function transitionSummary(previous: SpineRow, current: SpineRow): string {
+  const added = [...current.sections.keys()].filter(s => !previous.sections.has(s))
+  const removed = [...previous.sections.keys()].filter(s => !current.sections.has(s))
+  const changed = [...current.sections.keys()].filter(
+    s => previous.sections.has(s) && previous.sections.get(s) !== current.sections.get(s),
+  )
+  const parts: string[] = []
+  if (previous.family !== current.family) parts.push(`family ${previous.family}→${current.family}`)
+  if (added.length > 0) parts.push(`+[${added.join(', ')}]`)
+  if (removed.length > 0) parts.push(`−[${removed.join(', ')}]`)
+  if (changed.length > 0) parts.push(`~[${changed.join(', ')}]`)
+  return parts.join(' ') || 'reworded in place'
+}
+
+async function main(): Promise<void> {
+  const args = process.argv.slice(2)
+  const outDir = args.find(arg => !arg.startsWith('-')) ?? './captures'
+  const cliDir = './captures-cli'
+  const dates = await loadDates()
+  await mkdir(OUTPUT_DIR, { recursive: true })
+
+  // Discover models from the newest version directory.
+  const versionDirs = (await readdir(outDir, { withFileTypes: true }))
+    .filter(entry => entry.isDirectory() && entry.name !== EXCLUDED_SUBDIR)
+    .map(entry => entry.name)
+    .sort(compareVersions)
+  const newestVersion = versionDirs.at(-1)
+  if (newestVersion === undefined) throw new Error(`no captures under ${outDir}`)
+  const models = (await readdir(join(outDir, newestVersion)))
+    .filter(file => file.endsWith('.md'))
+    .map(file => file.replace(/\.md$/, ''))
+    .sort()
+
+  // Fleet state at the newest build, for the uniqueness sections.
+  const fleet = new Map<string, SpineRow>()
+  const fleetTools = new Map<string, Map<string, { descriptionSha: string; schemaSha: string }>>()
+  for (const model of models) {
+    const { record, promptText } = parseCapture(await Bun.file(join(outDir, newestVersion, `${model}.md`)).text())
+    const sections = sectionsOf(promptText)
+    fleet.set(model, {
+      version: newestVersion,
+      date: dates[newestVersion] ?? null,
+      bytes: record.promptBytes,
+      sha: sha256(normalizePrompt(promptText)),
+      family: familyOf(promptText, sections),
+      sections,
+      promptText,
+    })
+    const sidecar = await loadSidecar(join(outDir, newestVersion, `${model}.tools.json`))
+    if (sidecar !== null) fleetTools.set(model, sidecar)
+  }
+
+  const generatedOn = new Date().toISOString().slice(0, 10)
+
+  for (const model of models) {
+    const spine = await loadSpine(outDir, model, dates)
+    if (spine.length === 0) continue
+    const points = changePoints(spine)
+    const newest = spine.at(-1)!
+    const launch = LAUNCH_BUILDS[model]
+
+    // Lineages over change-point versions only: identical adjacent prompts add spans but no
+    // information, and the quadratic chain over the full spine is ~20x slower for the same table.
+    const lineages = buildLineages(
+      points.map(row => ({ version: row.version, units: unitsOf(row.promptText) })),
+      { similarity: 0.6, gapTolerance: 2 },
+    )
+
+    const lines: string[] = [
+      `# ${model}`,
+      '',
+      `Generated ${generatedOn} by \`bun run models\` — regenerate, don't edit. Spine: sdk-cli tree.`,
+      '',
+      '| | |',
+      '| --- | --- |',
+      `| captured versions | ${spine.length} (${spine[0]!.version} → ${newest.version}) |`,
+      `| launch | ${launch ? `${launch.build} (${dates[launch.build] ?? 'date unknown'}) — ${launch.basis}` : 'predates the corpus (already present at 1.0.0)'} |`,
+      `| current prompt | ${newest.bytes}B, ${newest.sections.size} sections, family \`${newest.family}\` |`,
+      `| prompt changes | ${points.length - 1} across ${spine.length - 1} captured transitions (${(((points.length - 1) / Math.max(1, spine.length - 1)) * 100).toFixed(0)}%) |`,
+    ]
+    lines.push('')
+
+    // Entrypoint parity at the newest common cli version.
+    const cliFile = Bun.file(join(cliDir, newest.version, `${model}.md`))
+    if (await cliFile.exists()) {
+      const cli = parseCapture(await cliFile.text())
+      const delta = cli.record.promptBytes - newest.bytes
+      lines.push(
+        `Entrypoint parity at ${newest.version}: interactive is ${cli.record.promptBytes}B (${delta >= 0 ? '+' : ''}${delta}B vs sdk) — identity line, \`!\`-prefix tip, and shell fact are the expected delta.`,
+        '',
+      )
+    }
+
+    lines.push('## Prompt timeline (change-points only)', '')
+    lines.push('| version | date | bytes | Δ | what changed |')
+    lines.push('| --- | --- | ---: | ---: | --- |')
+    for (const [index, row] of points.entries()) {
+      const previous = index === 0 ? null : points[index - 1]!
+      const delta = previous === null ? '' : `${row.bytes - previous.bytes >= 0 ? '+' : ''}${row.bytes - previous.bytes}`
+      const what = previous === null ? '(first capture)' : transitionSummary(previous, row)
+      lines.push(`| ${row.version} | ${row.date ?? '—'} | ${row.bytes} | ${delta} | ${what} |`)
+    }
+    lines.push('')
+
+    // Durable content: lineages chained across change-points, longest-lived first. Span counts
+    // CHANGE-POINTS survived (each one an edit event the content outlived), not calendar versions.
+    const durable = [...lineages]
+      .filter(lineage => lineage.versions.length >= 2)
+      .sort((left, right) => right.versions.length - left.versions.length || left.current.localeCompare(right.current))
+      .slice(0, TOP_LINEAGES)
+    lines.push('## Durable content (top lineages across change-points)', '')
+    lines.push('| survived | rewordings | first | last | current wording (head) |')
+    lines.push('| ---: | ---: | --- | --- | --- |')
+    for (const lineage of durable) {
+      const head = lineage.current.length > 90 ? `${lineage.current.slice(0, 90)}…` : lineage.current
+      lines.push(
+        `| ${lineage.versions.length}/${points.length} | ${lineage.variants.length - 1} | ${lineage.versions[0]} | ${lineage.versions.at(-1)} | ${head.replace(/\|/g, '\\|')} |`,
+      )
+    }
+    lines.push('')
+
+    // Fleet position at the newest build.
+    const siblings = models.filter(other => other !== model)
+    const mySections = newest.sections
+    const uniqueHas = [...mySections.keys()].filter(section =>
+      siblings.every(other => !fleet.get(other)!.sections.has(section)),
+    )
+    const uniqueLacks = [
+      ...new Set(siblings.flatMap(other => [...fleet.get(other)!.sections.keys()])),
+    ].filter(section => !mySections.has(section) && siblings.every(other => fleet.get(other)!.sections.has(section)))
+    lines.push(`## Fleet position at ${newestVersion}`, '')
+    lines.push(`- family: \`${newest.family}\` (${models.filter(m => fleet.get(m)!.family === newest.family).length} of ${models.length} models)`)
+    lines.push(`- sections ONLY this model has: ${uniqueHas.length > 0 ? uniqueHas.map(s => `\`${s}\``).join(', ') : 'none'}`)
+    lines.push(`- sections EVERY sibling has and this model lacks: ${uniqueLacks.length > 0 ? uniqueLacks.map(s => `\`${s}\``).join(', ') : 'none'}`)
+
+    const myTools = fleetTools.get(model)
+    if (myTools !== undefined) {
+      const variantTools: string[] = []
+      for (const [tool, fingerprint] of myTools) {
+        const siblingPrints = siblings
+          .map(other => fleetTools.get(other)?.get(tool))
+          .filter(entry => entry !== undefined)
+        if (siblingPrints.length === 0) continue
+        const mine = `${fingerprint.descriptionSha}:${fingerprint.schemaSha}`
+        const matching = siblingPrints.filter(entry => `${entry!.descriptionSha}:${entry!.schemaSha}` === mine).length
+        if (matching === 0) variantTools.push(tool)
+      }
+      lines.push(
+        `- tools: ${myTools.size}; model-specific definitions (no sibling matches): ${variantTools.length > 0 ? variantTools.map(t => `\`${t}\``).join(', ') : 'none'}`,
+      )
+    }
+    lines.push('')
+
+    await Bun.write(join(OUTPUT_DIR, `${model}.md`), `${lines.join('\n')}\n`)
+    process.stderr.write(`models: ${model} — ${spine.length} versions, ${points.length - 1} change-points\n`)
+  }
+
+  process.stderr.write(`models: wrote ${models.length} dossiers to ${OUTPUT_DIR}\n`)
+}
+
+if (import.meta.main) await main()
