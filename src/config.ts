@@ -54,6 +54,12 @@ const Options = z
     keepExcluded: z.boolean(),
     /** Write each capture's tool definitions JSON alongside the markdown. */
     keepTools: z.boolean(),
+    /**
+     * Drive the interactive TUI (cc_entrypoint=cli) via tmux instead of `-p` (sdk-cli). The two
+     * entrypoints compose DIFFERENT prompts, so interactive captures default to their own output
+     * directory — the trees must never be mixed or diffed against each other.
+     */
+    interactive: z.boolean(),
     force: z.boolean(),
   })
   .refine(
@@ -106,6 +112,11 @@ Output
       --keep-tools        Also write each capture's tool definitions JSON alongside the .md.
       --force             Re-capture runs the manifest already records as captured.
 
+Entrypoint
+      --interactive       Capture the interactive TUI (cc_entrypoint=cli) via tmux instead of -p
+                          (sdk-cli). Different prompt family; output defaults to ./captures-cli so
+                          the two corpora never mix. Requires tmux on PATH.
+
 Run behaviour
       --prompt <text>     Message sent to elicit the prompt. Default "reply with the single word: ok"
       --timeout <sec>     Per-run timeout. Default 120
@@ -134,6 +145,7 @@ export function parseOptions(argv: string[]): Options {
       'keep-installs': { type: 'boolean' },
       'keep-excluded': { type: 'boolean' },
       'keep-tools': { type: 'boolean' },
+      interactive: { type: 'boolean' },
       force: { type: 'boolean' },
       help: { type: 'boolean', short: 'h' },
     },
@@ -171,7 +183,9 @@ export function parseOptions(argv: string[]): Options {
     latest: values.latest ?? false,
     stride: numeric(values.stride, '--stride'),
     minVersion: values['min-version'] ?? '1.0.0',
-    outDir: values.out ?? './captures',
+    // Interactive prompts are a different document family; parking them in the sdk tree would poison
+    // both corpora, so the DEFAULT out dir differs by mode. An explicit -o always wins.
+    outDir: values.out ?? (values.interactive === true ? './captures-cli' : './captures'),
     port: numeric(values.port, '--port') ?? 0,
     prompt: values.prompt ?? 'reply with the single word: ok',
     timeoutSeconds: numeric(values.timeout, '--timeout') ?? 120,
@@ -179,6 +193,7 @@ export function parseOptions(argv: string[]): Options {
     keepInstalls: values['keep-installs'] ?? false,
     keepExcluded: values['keep-excluded'] ?? false,
     keepTools: values['keep-tools'] ?? false,
+    interactive: values.interactive ?? false,
     force: values.force ?? false,
   })
 

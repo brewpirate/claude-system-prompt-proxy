@@ -128,12 +128,16 @@ async function prepareScratchHome(): Promise<{
   return { home, realCredentialsPath, seededCredentials }
 }
 
-async function runCli(params: {
-  binPath: string
-  model: string
-  options: Options
-  baseUrl: string
-}): Promise<{ output: string; timedOut: boolean }> {
+type RunEnvironment = {
+  scratchDir: string
+  home: string
+  environment: Record<string, string>
+  realCredentialsPath: string
+  seededCredentials: string | null
+}
+
+/** Shared by both runners: stable empty cwd, scratch HOME, and the from-scratch environment. */
+async function prepareRunEnvironment(options: Options, baseUrl: string): Promise<RunEnvironment> {
   // Two properties matter here, and a random temp dir only has the first.
   //
   // EMPTY: run from a real project and its CLAUDE.md, git state and settings are composed into the
@@ -143,8 +147,8 @@ async function runCli(params: {
   // derived memory path), so a randomly named directory changes the prompt bytes on every single run.
   // Measured: 2.1.220 and 2.1.223 differed by 4 bytes, and the whole difference was the temp dir name.
   // A fixed path makes prompt_sha256 comparable across runs, which is the point of the tool.
-  const scratchDir = params.options.cwd ?? join(tmpdir(), SCRATCH_DIR_NAME)
-  if (params.options.cwd === null) {
+  const scratchDir = options.cwd ?? join(tmpdir(), SCRATCH_DIR_NAME)
+  if (options.cwd === null) {
     // Cleared, never deleted afterwards: a stable, reliably empty directory. Only ever the tool's own
     // path under the temp dir — a user-supplied --cwd is left untouched.
     await rm(scratchDir, { recursive: true, force: true })
@@ -154,7 +158,7 @@ async function runCli(params: {
   const { home, realCredentialsPath, seededCredentials } = await prepareScratchHome()
   const environment: Record<string, string> = {
     HOME: home,
-    ANTHROPIC_BASE_URL: params.baseUrl,
+    ANTHROPIC_BASE_URL: baseUrl,
     // Freeze runtime feature flags: GrowthBook values are fetched over nonessential traffic and are
     // cached-may-be-stale, so a mid-run fetch could mutate prompt composition. The scratch HOME already
     // starts each run with an empty flag cache; this stops the refill, making "baseline" exact.
@@ -168,12 +172,34 @@ async function runCli(params: {
     const value = process.env[key]
     if (value !== undefined) environment[key] = value
   }
+  return { scratchDir, home, environment, realCredentialsPath, seededCredentials }
+}
+
+/**
+ * An OAuth refresh during the run lands in the scratch copy; write it back so the user's real session
+ * is not left holding a stale (possibly rotated-out) token.
+ */
+async function writeBackCredentials(run: RunEnvironment): Promise<void> {
+  const scratchCredentials = Bun.file(join(run.home, '.claude', '.credentials.json'))
+  if (run.seededCredentials !== null && (await scratchCredentials.exists())) {
+    const refreshed = await scratchCredentials.text()
+    if (refreshed !== run.seededCredentials) await Bun.write(run.realCredentialsPath, refreshed)
+  }
+}
+
+async function runCli(params: {
+  binPath: string
+  model: string
+  options: Options
+  baseUrl: string
+}): Promise<{ output: string; timedOut: boolean }> {
+  const run = await prepareRunEnvironment(params.options, params.baseUrl)
 
   let child: Subprocess<'ignore', 'pipe', 'pipe'>
   try {
     child = Bun.spawn([params.binPath, '-p', params.options.prompt, '--model', params.model], {
-      cwd: scratchDir,
-      env: environment,
+      cwd: run.scratchDir,
+      env: run.environment,
       stdout: 'pipe',
       stderr: 'pipe',
       timeout: params.options.timeoutSeconds * 1000,
@@ -186,18 +212,96 @@ async function runCli(params: {
   const [stdout, stderr] = await Promise.all([new Response(child.stdout).text(), new Response(child.stderr).text()])
   await child.exited
 
-  // An OAuth refresh during the run lands in the scratch copy; write it back so the user's real session
-  // is not left holding a stale (possibly rotated-out) token.
-  const scratchCredentials = Bun.file(join(home, '.claude', '.credentials.json'))
-  if (seededCredentials !== null && (await scratchCredentials.exists())) {
-    const refreshed = await scratchCredentials.text()
-    if (refreshed !== seededCredentials) await Bun.write(realCredentialsPath, refreshed)
-  }
+  await writeBackCredentials(run)
 
   // The timeout is the only thing that signals this child, so `killed` is exactly "timed out". Do not
   // also test the exit code: the CLI traps SIGTERM and exits 143 rather than dying by signal, so
   // `exitCode === null` (true for a plain binary) is false here and would misreport the cause.
   return { output: `${stdout}\n${stderr}`.trim(), timedOut: child.killed }
+}
+
+/**
+ * Drive the interactive TUI (`cc_entrypoint=cli`) in a detached tmux session.
+ *
+ * `-p` composes a DIFFERENT prompt from an interactive session — different identity line, different
+ * section set — so an interactive corpus is its own tree, never comparable with sdk-cli captures.
+ * The TUI needs a real terminal and shows dialogs before its input box; this reads the screen and
+ * answers each distinct dialog once:
+ *   - folder-trust prompt   -> Enter (accepts the preselected "Yes, proceed")
+ *   - theme/onboarding      -> Enter
+ *   - input box visible     -> type the elicitation message, Enter
+ * Completion is decided by the PROXY, not the screen: `captured()` turns true once a system prompt
+ * with a settled upstream has been recorded, plus a grace pause so the largest candidate wins.
+ */
+async function runCliInteractive(params: {
+  binPath: string
+  model: string
+  options: Options
+  baseUrl: string
+  captured: () => boolean
+}): Promise<{ output: string; timedOut: boolean }> {
+  const probe = Bun.spawnSync(['tmux', '-V'], { stdout: 'pipe', stderr: 'pipe' })
+  if (probe.exitCode !== 0) {
+    return { output: 'interactive capture needs tmux on PATH (used as the terminal driver)', timedOut: false }
+  }
+
+  const run = await prepareRunEnvironment(params.options, params.baseUrl)
+  const session = `spp-${Date.now().toString(36)}`
+  // A launcher script sidesteps every quoting hazard of passing env + argv through tmux's shell-command.
+  const launcher = join(run.scratchDir, '.spp-launch.sh')
+  const exports = Object.entries(run.environment)
+    .map(([key, value]) => `export ${key}=${JSON.stringify(value)}`)
+    .join('\n')
+  await Bun.write(launcher, `#!/bin/sh\ncd ${JSON.stringify(run.scratchDir)}\n${exports}\nexec ${JSON.stringify(params.binPath)} --model ${JSON.stringify(params.model)}\n`)
+
+  const started = Bun.spawnSync(
+    ['tmux', 'new-session', '-d', '-s', session, '-x', '220', '-y', '50', `sh ${launcher}`],
+    { stdout: 'pipe', stderr: 'pipe' },
+  )
+  if (started.exitCode !== 0) {
+    return { output: `tmux new-session failed: ${started.stderr.toString().trim()}`, timedOut: false }
+  }
+
+  const deadline = Date.now() + params.options.timeoutSeconds * 1000
+  let sentMessage = false
+  let lastPane = ''
+  let lastAnswered = ''
+  try {
+    while (Date.now() < deadline) {
+      if (params.captured()) {
+        // Grace so the harness prompt can displace any smaller probe that arrived first.
+        await Bun.sleep(1500)
+        return { output: lastPane, timedOut: false }
+      }
+      const paneResult = Bun.spawnSync(['tmux', 'capture-pane', '-p', '-t', session], { stdout: 'pipe', stderr: 'pipe' })
+      if (paneResult.exitCode !== 0) {
+        // Session gone: the CLI exited on its own (auth failure, crash). Not a timeout.
+        return { output: lastPane, timedOut: false }
+      }
+      const pane = paneResult.stdout.toString()
+      lastPane = pane
+      // Answer each DISTINCT screen at most once; a re-render of the same content gets no new input.
+      if (pane !== lastAnswered && pane.trim().length > 0) {
+        if (/do you trust the files|trust this folder|yes, proceed/i.test(pane)) {
+          Bun.spawnSync(['tmux', 'send-keys', '-t', session, 'Enter'])
+          lastAnswered = pane
+        } else if (/choose the text style|looks best with your|press enter to continue/i.test(pane)) {
+          Bun.spawnSync(['tmux', 'send-keys', '-t', session, 'Enter'])
+          lastAnswered = pane
+        } else if (!sentMessage && /\? for shortcuts|^\s*│?\s*>\s/m.test(pane)) {
+          Bun.spawnSync(['tmux', 'send-keys', '-t', session, '-l', params.options.prompt])
+          Bun.spawnSync(['tmux', 'send-keys', '-t', session, 'Enter'])
+          sentMessage = true
+          lastAnswered = pane
+        }
+      }
+      await Bun.sleep(400)
+    }
+    return { output: lastPane, timedOut: true }
+  } finally {
+    Bun.spawnSync(['tmux', 'kill-session', '-t', session], { stdout: 'pipe', stderr: 'pipe' })
+    await writeBackCredentials(run)
+  }
 }
 
 export async function captureOne(params: {
@@ -212,7 +316,17 @@ export async function captureOne(params: {
   let cliOutput = ''
   let timedOut = false
   try {
-    const run = await runCli({ binPath: params.binPath, model, options, baseUrl: proxy.baseUrl })
+    const shared = { binPath: params.binPath, model, options, baseUrl: proxy.baseUrl }
+    const run = options.interactive
+      ? await runCliInteractive({
+          ...shared,
+          // The proxy is the completion signal: a recorded system prompt whose upstream has settled.
+          captured: () => {
+            const best = proxy.best()
+            return best !== null && best.upstream !== null
+          },
+        })
+      : await runCli(shared)
     cliOutput = run.output
     timedOut = run.timedOut
   } finally {

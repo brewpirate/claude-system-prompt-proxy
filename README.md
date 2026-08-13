@@ -39,7 +39,8 @@ selector only when you want a different one; at most one may be given.
 | `--latest` | — | Install and capture the newest version published to npm. |
 | `--stride <n>` / `--min-version <v>` | — / `1.0.0` | Sweep every nth published version at or above a floor. |
 | `-m, --model <id>` | see `--help` | Model to capture. Repeatable or comma-separated. |
-| `-o, --out <dir>` | `./captures` | Output directory. |
+| `-o, --out <dir>` | `./captures` (`./captures-cli` with `--interactive`) | Output directory. |
+| `--interactive` | off | Capture the interactive TUI (`cc_entrypoint=cli`) via tmux instead of `-p` (`sdk-cli`). |
 | `--keep-excluded` | off | Also write excluded prompts under `_excluded/` as evidence. |
 | `--keep-tools` | off | Also write each capture's tool definitions JSON alongside the `.md`. |
 | `--force` | off | Re-capture runs already recorded as captured. |
@@ -48,6 +49,13 @@ selector only when you want a different one; at most one may be given.
 Pinned versions are installed under `.versions/<v>/` and invoked from there, so your global `claude` is
 never touched. They are deleted after each version unless `--keep-installs` is passed. The default path
 installs nothing.
+
+**Interactive captures are a second corpus, not more rows in the first.** The `cli` entrypoint
+composes a different prompt family from `-p` (measured at 2.1.223: interactive still opens
+"You are Claude Code…", the identity line the sdk family dropped at 1.0.128), so `--interactive`
+defaults to its own tree (`./captures-cli`, own manifest) and `diff` refuses to compare across the
+two. Requires `tmux` on PATH; the TUI runs in a detached session, dialogs (folder trust, theme)
+are answered automatically, and completion is signalled by the proxy, not the screen.
 
 ## Output
 
