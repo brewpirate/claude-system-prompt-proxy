@@ -9,7 +9,17 @@ Generated 2026-08-13 by `bun run models` — regenerate, don't edit. Spine: sdk-
 | current prompt | 27701B, 11 sections, family `sdk-legacy` |
 | prompt changes | 98 across 388 captured transitions (25%) |
 
-Entrypoint parity at 2.1.229: interactive is 27954B (+253B vs sdk) — identity line, `!`-prefix tip, and shell fact are the expected delta.
+## Entrypoint comparison — interactive (cli) vs headless (sdk-cli)
+
+86 versions captured in both trees (2.1.0 → 2.1.229), grouped into runs by family pair and section divergence:
+
+| versions | dates | family cli / sdk | cli-only sections | sdk-only sections | Δ bytes (cli−sdk) |
+| --- | --- | --- | --- | --- | --- |
+| 2.1.0 – 2.1.12 | 2026-01-07 → 2026-01-17 | claude-code / sdk-legacy | — | — | -5 |
+| 2.1.16 – 2.1.52 | 2026-01-22 → 2026-02-24 | claude-code / sdk-legacy | — | `Task Management` | -2457 … -2450 |
+| 2.1.53 – 2.1.229 | 2026-02-24 → 2026-08-12 | claude-code / sdk-legacy | — | — | -289 … +260 |
+
+**Parity verdict at 2.1.229: no doctrinal divergence.** Section sets identical; Δ +253B is the known surface delta (identity line, `!`-prefix tip, shell fact).
 
 ## Prompt timeline (change-points only)
 

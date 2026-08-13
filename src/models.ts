@@ -14,11 +14,28 @@ import { sectionsOf, familyOf, normalizePrompt } from './report.ts'
 import { unitsOf, buildLineages } from './lineage.ts'
 import { loadSidecar } from './tools.ts'
 import { compareVersions } from './versions.ts'
+import { readManifest } from './manifest.ts'
+import type { RunRecord } from './record.ts'
 
 const EXCLUDED_SUBDIR = '_excluded'
 const OUTPUT_DIR = new URL('../docs/models', import.meta.url).pathname
 const VERSIONS_JSON = new URL('../corpus/versions.json', import.meta.url).pathname
 const TOP_LINEAGES = 10
+
+/**
+ * One run of consecutive common versions sharing the same cli↔sdk relationship: family pair and
+ * section-set divergence. Grouping by this signature compresses ~80 common versions into the handful
+ * of eras the comparison actually has.
+ */
+type ParityRun = {
+  first: SpineRow
+  last: SpineRow
+  signature: string
+  familyPair: string
+  cliOnly: string[]
+  sdkOnly: string[]
+  deltas: number[]
+}
 
 /**
  * Launch builds, curated: the corpus cannot derive "launch" mechanically (old CLIs compose prompts for
@@ -132,6 +149,20 @@ async function main(): Promise<void> {
     if (sidecar !== null) fleetTools.set(model, sidecar)
   }
 
+  // The cli tree's excluded runs are honest holes worth printing (a remap exclusion documents what
+  // that CLI version substituted for the requested model). Absence of the manifest = no cli data.
+  let cliExclusions = new Map<string, RunRecord[]>()
+  try {
+    for (const run of (await readManifest(cliDir)).values()) {
+      if (run.status !== 'excluded') continue
+      const list = cliExclusions.get(run.requestedModel) ?? []
+      list.push(run)
+      cliExclusions.set(run.requestedModel, list)
+    }
+  } catch {
+    cliExclusions = new Map()
+  }
+
   const generatedOn = new Date().toISOString().slice(0, 10)
 
   for (const model of models) {
@@ -162,16 +193,74 @@ async function main(): Promise<void> {
     ]
     lines.push('')
 
-    // Entrypoint parity at the newest common cli version.
-    const cliFile = Bun.file(join(cliDir, newest.version, `${model}.md`))
-    if (await cliFile.exists()) {
-      const cli = parseCapture(await cliFile.text())
-      const delta = cli.record.promptBytes - newest.bytes
+    // Entrypoint comparison, built from every version present in BOTH trees.
+    const cliSpine = await loadSpine(cliDir, model, dates)
+    const sdkByVersion = new Map(spine.map(row => [row.version, row]))
+    const common = cliSpine.filter(row => sdkByVersion.has(row.version))
+    if (common.length > 0) {
+      const runs: ParityRun[] = []
+      for (const cliRow of common) {
+        const sdkRow = sdkByVersion.get(cliRow.version)!
+        const cliOnly = [...cliRow.sections.keys()].filter(s => !sdkRow.sections.has(s))
+        const sdkOnly = [...sdkRow.sections.keys()].filter(s => !cliRow.sections.has(s))
+        const familyPair = `${cliRow.family} / ${sdkRow.family}`
+        const signature = `${familyPair}|${cliOnly.join(',')}|${sdkOnly.join(',')}`
+        const previous = runs.at(-1)
+        if (previous !== undefined && previous.signature === signature) {
+          previous.last = cliRow
+          previous.deltas.push(cliRow.bytes - sdkRow.bytes)
+        } else {
+          runs.push({
+            first: cliRow,
+            last: cliRow,
+            signature,
+            familyPair,
+            cliOnly,
+            sdkOnly,
+            deltas: [cliRow.bytes - sdkRow.bytes],
+          })
+        }
+      }
+
+      lines.push('## Entrypoint comparison — interactive (cli) vs headless (sdk-cli)', '')
       lines.push(
-        `Entrypoint parity at ${newest.version}: interactive is ${cli.record.promptBytes}B (${delta >= 0 ? '+' : ''}${delta}B vs sdk) — identity line, \`!\`-prefix tip, and shell fact are the expected delta.`,
+        `${common.length} versions captured in both trees (${common[0]!.version} → ${common.at(-1)!.version}), grouped into runs by family pair and section divergence:`,
         '',
       )
+      lines.push('| versions | dates | family cli / sdk | cli-only sections | sdk-only sections | Δ bytes (cli−sdk) |')
+      lines.push('| --- | --- | --- | --- | --- | --- |')
+      for (const run of runs) {
+        const range = run.first.version === run.last.version ? run.first.version : `${run.first.version} – ${run.last.version}`
+        const dateRange = run.first.date === run.last.date ? (run.first.date ?? '—') : `${run.first.date ?? '—'} → ${run.last.date ?? '—'}`
+        const min = Math.min(...run.deltas)
+        const max = Math.max(...run.deltas)
+        const delta = min === max ? `${min >= 0 ? '+' : ''}${min}` : `${min >= 0 ? '+' : ''}${min} … ${max >= 0 ? '+' : ''}${max}`
+        const sections = (list: string[]) => (list.length > 0 ? list.map(s => `\`${s}\``).join(', ') : '—')
+        lines.push(`| ${range} | ${dateRange} | ${run.familyPair} | ${sections(run.cliOnly)} | ${sections(run.sdkOnly)} | ${delta} |`)
+      }
+      lines.push('')
+
+      // Verdict at the newest common version — the standing parity check.
+      const lastRun = runs.at(-1)!
+      const settledDelta = lastRun.deltas.at(-1)!
+      const doctrinal = lastRun.cliOnly.length === 0 && lastRun.sdkOnly.length === 0
+      lines.push(
+        doctrinal
+          ? `**Parity verdict at ${lastRun.last.version}: no doctrinal divergence.** Section sets identical; Δ ${settledDelta >= 0 ? '+' : ''}${settledDelta}B is the known surface delta (identity line, \`!\`-prefix tip, shell fact).`
+          : `**Parity verdict at ${lastRun.last.version}: entrypoints diverge.** cli-only: ${lastRun.cliOnly.join(', ') || 'none'}; sdk-only: ${lastRun.sdkOnly.join(', ') || 'none'} — read the diff before drawing conclusions.`,
+        '',
+      )
+
+      const holes = cliExclusions.get(model) ?? []
+      if (holes.length > 0) {
+        const rendered = holes
+          .sort((a, b) => compareVersions(a.cliVersion, b.cliVersion))
+          .map(run => `${run.cliVersion} (${run.exclusionReason}${run.exclusionReason === 'model-remapped' && run.modelId !== null ? ` → ${run.modelId}` : ''})`)
+          .join(', ')
+        lines.push(`Interactive holes — honest exclusions, not gaps: ${rendered}.`, '')
+      }
     }
+
 
     lines.push('## Prompt timeline (change-points only)', '')
     lines.push('| version | date | bytes | Δ | what changed |')
