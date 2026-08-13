@@ -1,6 +1,6 @@
 ---
 status: "captured"
-capture_date: "2026-08-13T15:35:13.311Z"
+capture_date: "2026-08-13T19:04:33.305Z"
 cli_version: "2.1.223"
 requested_model: "claude-sonnet-4-6"
 model_id: "claude-sonnet-4-6"

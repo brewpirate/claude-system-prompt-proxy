@@ -147,6 +147,20 @@ Two caveats before trusting a diff:
   temp dir (`/tmp` on Linux, per-user on macOS). Cross-machine diffs work between like platforms;
   cross-platform ones need those lines normalized first.
 
+### Querying the whole corpus
+
+Grep and diff answer questions about two files. For questions about all of them — *which models carry this
+rule right now, when did that sentence disappear, what does this model lack that its siblings have* — build
+the research database:
+
+```bash
+bun run corpus/ingest.ts                        # index every capture (~25s), idempotent
+bun run corpus/query.ts absent claude-opus-5    # set difference: what siblings have and it lacks
+```
+
+It is an index over the captures, not a replacement: delete it and it rebuilds from the files. See
+[`corpus/README.md`](corpus/README.md).
+
 ## Isolation
 
 A capture must measure the CLI version and the model — nothing else. The predecessor of this tool ran

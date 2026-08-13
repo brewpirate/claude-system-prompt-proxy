@@ -1,6 +1,6 @@
 ---
 status: "captured"
-capture_date: "2026-08-13T15:51:00.776Z"
+capture_date: "2026-08-13T18:55:56.053Z"
 cli_version: "2.1.22"
 requested_model: "claude-opus-4-8"
 model_id: "claude-opus-4-8"

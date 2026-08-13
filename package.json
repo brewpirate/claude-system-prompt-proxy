@@ -26,6 +26,7 @@
     "typescript": "^5"
   },
   "dependencies": {
+    "kysely": "^0.29.5",
     "zod": "^4.4.3"
   }
 }
