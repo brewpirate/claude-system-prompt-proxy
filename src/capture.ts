@@ -115,8 +115,21 @@ async function prepareScratchHome(): Promise<{
   const home = join(tmpdir(), SCRATCH_HOME_NAME)
   await rm(home, { recursive: true, force: true })
   await mkdir(join(home, '.claude'), { recursive: true })
-  // Enough onboarding state that a pristine config does not drop `-p` into first-run setup.
-  await Bun.write(join(home, '.claude.json'), `${JSON.stringify({ hasCompletedOnboarding: true })}\n`)
+  // Enough onboarding state that a pristine config does not drop `-p` into first-run setup. The
+  // interactive TUI checks more than the credentials file: without the account identity from the real
+  // ~/.claude.json some versions intermittently show the login screen despite valid credentials
+  // (observed as random per-model "did not finish" exclusions). Only identity keys are copied — no
+  // settings, so prompt composition stays isolated.
+  const config: Record<string, unknown> = { hasCompletedOnboarding: true }
+  try {
+    const realConfig = await Bun.file(join(homedir(), '.claude.json')).json()
+    for (const key of ['oauthAccount', 'userID'] as const) {
+      if (realConfig?.[key] !== undefined) config[key] = realConfig[key]
+    }
+  } catch {
+    // No real config (API-key auth): the bare onboarding flag is all there is to seed.
+  }
+  await Bun.write(join(home, '.claude.json'), `${JSON.stringify(config)}\n`)
 
   const realCredentialsPath = join(homedir(), '.claude', '.credentials.json')
   const realCredentials = Bun.file(realCredentialsPath)
@@ -239,6 +252,8 @@ async function runCliInteractive(params: {
   options: Options
   baseUrl: string
   captured: () => boolean
+  /** True once ANY /v1/messages request reached the proxy — the send-verify signal. */
+  progressed: () => boolean
 }): Promise<{ output: string; timedOut: boolean }> {
   const probe = Bun.spawnSync(['tmux', '-V'], { stdout: 'pipe', stderr: 'pipe' })
   if (probe.exitCode !== 0) {
@@ -264,8 +279,14 @@ async function runCliInteractive(params: {
 
   const deadline = Date.now() + params.options.timeoutSeconds * 1000
   let sentMessage = false
+  let sentMessageAt = 0
   let lastPane = ''
   let lastAnswered = ''
+  let lastActionAt = 0
+  const sendEnter = () => {
+    Bun.spawnSync(['tmux', 'send-keys', '-t', session, 'Enter'])
+    lastActionAt = Date.now()
+  }
   try {
     while (Date.now() < deadline) {
       if (params.captured()) {
@@ -280,21 +301,45 @@ async function runCliInteractive(params: {
       }
       const pane = paneResult.stdout.toString()
       lastPane = pane
-      // Answer each DISTINCT screen at most once; a re-render of the same content gets no new input.
-      if (pane !== lastAnswered && pane.trim().length > 0) {
+
+      // A login screen is unwinnable headless (option 1 opens a browser). Bail with the diagnostic
+      // instead of burning the whole timeout; the fix is identity seeding, not waiting.
+      if (/select login method|claude account with subscription/i.test(pane)) {
+        return { output: `login screen despite seeded credentials:\n${pane}`, timedOut: false }
+      }
+
+      // Answer dialogs. A DISTINCT screen is answered immediately; the SAME screen is re-answered
+      // after a cooldown — a keystroke can race the dialog's render and vanish (observed: a trust
+      // dialog sitting unanswered for 120s because answer-once refused to repeat itself).
+      const canAct = pane !== lastAnswered || Date.now() - lastActionAt > 3000
+      if (canAct && pane.trim().length > 0) {
         if (/do you trust the files|trust this folder|yes, proceed/i.test(pane)) {
-          Bun.spawnSync(['tmux', 'send-keys', '-t', session, 'Enter'])
+          sendEnter()
           lastAnswered = pane
-        } else if (/choose the text style|looks best with your|press enter to continue/i.test(pane)) {
-          Bun.spawnSync(['tmux', 'send-keys', '-t', session, 'Enter'])
+        } else if (/choose the text style|looks best with your|press enter to continue|enter to confirm/i.test(pane)) {
+          sendEnter()
           lastAnswered = pane
         } else if (!sentMessage && /\? for shortcuts|^\s*│?\s*>\s/m.test(pane)) {
           Bun.spawnSync(['tmux', 'send-keys', '-t', session, '-l', params.options.prompt])
-          Bun.spawnSync(['tmux', 'send-keys', '-t', session, 'Enter'])
+          sendEnter()
           sentMessage = true
+          sentMessageAt = Date.now()
           lastAnswered = pane
         }
       }
+
+      // Send-verify-resend: typed text can sit unsubmitted when the Enter raced a repaint (observed:
+      // the elicitation message idle in the input box for 120s). If nothing reached the proxy well
+      // after sending, re-submit; if the text itself is gone, retype from scratch.
+      if (sentMessage && !params.progressed() && Date.now() - sentMessageAt > 10_000) {
+        if (pane.includes(params.options.prompt.slice(0, 24))) {
+          sendEnter()
+        } else {
+          sentMessage = false
+        }
+        sentMessageAt = Date.now()
+      }
+
       await Bun.sleep(400)
     }
     return { output: lastPane, timedOut: true }
@@ -325,6 +370,7 @@ export async function captureOne(params: {
             const best = proxy.best()
             return best !== null && best.upstream !== null
           },
+          progressed: () => proxy.sawMessagesRequest(),
         })
       : await runCli(shared)
     cliOutput = run.output
