@@ -384,8 +384,12 @@ export async function captureOne(params: {
 
   if (candidate === null) {
     const tail = cliOutput.slice(-DIAGNOSTIC_TAIL_LENGTH).trim()
+    // Timeout messages carry whether the proxy saw traffic: a wedge BEFORE the first request (retry
+    // usually heals it) reads differently from a run that reached the API and stalled after.
     const cause = timedOut
-      ? `the CLI did not finish within ${options.timeoutSeconds}s`
+      ? proxy.sawMessagesRequest()
+        ? `timed out after ${options.timeoutSeconds}s having reached the API without a system prompt`
+        : `timed out after ${options.timeoutSeconds}s without ever calling the proxy (wedged pre-request — a retry usually heals this)`
       : proxy.sawMessagesRequest()
         ? 'the CLI reached the API but never sent a system prompt'
         : 'the CLI never called the proxy (this version may not honour ANTHROPIC_BASE_URL)'
