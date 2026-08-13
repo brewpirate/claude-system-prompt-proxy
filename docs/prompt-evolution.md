@@ -23,8 +23,15 @@ Evidence tiers used throughout:
 - Family split is **per model, not per version** [V]: at 2.1.228, opus-5 runs a 9.2KB `# Harness`
   prompt while sonnet-5 — a newer model — runs the 27.4KB legacy prompt. Rollout gated by hand-maintained
   model lists in source (`@[MODEL LAUNCH]` markers) [S].
-- Identity-line transition (`You are Claude Code` → `You are a Claude agent`): verified
-  **(1.0.125, 1.0.128]** — 1.0.128 is captured and is the first `Claude agent` prompt.
+- Identity-line transition (`You are Claude Code` → `You are a Claude agent`): **exactly 1.0.128**
+  [V] — 1.0.127 is the last `Claude Code` prompt, 1.0.128 the first `Claude agent` one (+332B).
+  The last major event to carry a bracket; the census is closed.
+- **The corpus is complete**: every installable version since 1.0.0 is captured (389/389). One
+  version is permanently uncapturable — **2.1.88 was published 2026-03-30 and then UNPUBLISHED**,
+  the only withdrawn release in the product's history (0.2.109/0.2.119 were merely deprecated,
+  left installable). It survives as a ghost in the registry's `time` map but not its `versions`
+  array — so "was it published?" must be answered from the `versions` array; the time map
+  remembers ghosts.
 - Harness introduction: verified **(2.1.153, 2.1.160]**; old sweep pins ≤2.1.157, so
   **(2.1.153, 2.1.157]** combining tiers [V+U].
 - **RETIRED CLAIM — there was never a 38KB era.** Earlier drafts recorded a "38KB → 13.6KB collapse at
