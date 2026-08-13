@@ -8,7 +8,7 @@
     "capture-system-prompt": "src/index.ts"
   },
   "scripts": {
-    "docs": "bun run releases && bun run models && bun run version-docs && bun run tools && bun run corrections",
+    "docs": "bun run releases && bun run models && bun run version-docs && bun run tools && bun run tool-docs && bun run corrections && bun run launches && bun run watch",
     "capture": "bun run src/index.ts",
     "report": "bun run src/report.ts",
     "lineage": "bun run src/lineage.ts",
@@ -23,7 +23,10 @@
     "tool-docs": "bun run src/tool-docs.ts",
     "launches": "bun run src/launches.ts",
     "typecheck": "tsc --noEmit",
-    "test": "bun test"
+    "test": "bun test",
+    "watch": "bun run src/watch.ts",
+    "tool-docs": "bun run src/tool-docs.ts",
+    "launches": "bun run src/launches.ts"
   },
   "devDependencies": {
     "@types/bun": "latest"
