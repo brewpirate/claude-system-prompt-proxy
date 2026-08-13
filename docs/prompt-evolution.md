@@ -95,8 +95,13 @@ it is marked [U]. Legacy tree now lives at `.local/legacy/old/` (moved out of `c
   log), completing the observe → patch → train → delete lifecycle.
 
 ### 2.0.x at full resolution — what stride sampling hid [V]
-All 70 published 2.0.x versions are now captured; 27 of 69 transitions changed the prompt (39%,
-matching the corpus-wide churn rate). Events invisible to the old stride:
+All 70 published 2.0.x versions are now captured; 27 of 69 transitions changed the prompt — 39%,
+and NOT the corpus norm: with capture-day artifacts normalized out, era churn is 22% (1.0.x),
+**39% (2.0.x — the experimentation peak)**, 20% (2.1.x). The behavioral-experiment era (over-
+engineering doctrine, self-documentation, asking-questions, time estimates — all born AND mostly
+buried in 2.0.x) edited the prompt at double the rate of the eras around it. An earlier draft
+claimed the rate was constant across eras; full 1.0.x resolution falsified that.
+Events invisible to the old stride:
 - **A rollback-and-reland at (2.0.2, 2.0.8]**: the parallel-tool-call instruction ("make all
   independent tool calls in parallel… Never use placeholders or guess missing parameters") shipped
   at 2.0.2, was REVERTED to the older wording at 2.0.5 (byte-exact restoration, −135B prompt /
@@ -105,6 +110,20 @@ matching the corpus-wide churn rate). Events invisible to the old stride:
 - **Tool arrivals, dated exactly**: `Skill` at 2.0.20, `EnterPlanMode` at 2.0.51 (+3685B),
   `AgentOutputTool` at 2.0.60, `AskUserQuestion` at 2.0.71 (co-shipped with its prompt section),
   `SlashCommand` REMOVED at 2.0.73.
+
+### 1.0.x at full resolution — the calm era, and a new instrument confound [V]
+106 of 121 published 1.0.x versions are now captured. Two results:
+- **True churn is 22% — the calmest era** — but only after discovering that 1.0.x prompts embed
+  `Today's date`. The backfill sweep crossed midnight, so raw shas showed 41% churn; half of all
+  "changes" were the calendar. The date line exists from 1.0.0 and dies at the 2.1.55 restructure
+  with the rest of the old env block. Every cross-day sha comparison in the 1.0.x–2.1.54 range
+  must normalize it (see standing caveats).
+- **Exact pins for the era's events**: `Professional objectivity` added at exactly **1.0.106** —
+  the old sweep's [U] bracket (1.0.103, 1.0.106] called it correctly, the tier's first vindication.
+  Tool channel (date-immune): `exit_plan_mode` born 1.0.19, renamed `ExitPlanMode` at 1.0.57;
+  `TodoRead` dies 1.0.44; `NotebookRead` dies 1.0.68; `BashOutput`/`KillBash` born 1.0.72;
+  `KillBash`→`KillShell` at (1.0.108, 1.0.114]; `LS` dies 1.0.98 (not 1.0.93 as the sparse sample
+  suggested); `SlashCommand` born (1.0.117, 1.0.125] — completing its arc to removal at 2.0.73.
 
 ### Self-documentation — `Looking up your own documentation:` [V]
 - Added **exactly 2.0.45**, removed **exactly 2.0.77** — the final 2.0.x build; it never reached 2.1.
@@ -506,13 +525,15 @@ breaks at exactly those points, measured: fable 2.1.104 vs 2.1.105 differed *onl
 | **Sonnet 5** | 2.1.170 → 2.1.190 | **16/16** | **NO** — fable-5 changed at (2.1.170, 2.1.172] (identified below) | **yes — complete, all 15 transitions** |
 | Opus 5 | 2.1.208 → 2.1.218 | 11/11 | yes | yes |
 
-- **Statistical weight varies enormously and the short windows have none.** The fleet prompt is
-  unchanged across 62% of ALL adjacent transitions in the corpus (146/234), so a 1-transition
-  "freeze" (Sonnet 4.6, Opus 4.7) is what chance predicts — p≈0.62. Opus 4.6 (3 transitions)
-  p≈0.24. The freeze is now **demonstrated at two launches**: Opus 5 (10 transitions, p≈0.008)
-  and Opus 4.8 (9 transitions, p≈0.013) — jointly p≈1e-4 under the null. Fable 5's own prompt also
-  held across all 9 transitions of its window (a weaker per-model test: single-model changes are
-  rarer than fleet changes, so its null is more forgiving). Both fleet demonstrations are the two
+- **Statistical weight varies enormously and the short windows have none.** With the date-line and
+  kernel-line artifacts normalized out, the fleet prompt is unchanged across **73%** of ALL adjacent
+  transitions (277/377) — an earlier draft used 62%, computed on raw shas inflated by capture-day
+  noise. Under the corrected null a 1-transition "freeze" (Sonnet 4.6, Opus 4.7) is chance —
+  p≈0.73. Opus 4.6 (3 transitions) p≈0.39. Even the long windows are individually marginal:
+  Opus 5 (10 transitions) p≈0.043, Opus 4.8 (9) p≈0.059. **The evidence is the replication, not
+  either window**: jointly p≈0.003, and the two long freezes precede exactly the two major
+  launches. Fable 5's own prompt also held across all 9 transitions of its window (a weaker
+  per-model test: single-model changes are rarer than fleet changes). Both long freezes are the two
   *major* launches (the Harness-rewrite build and GA); the small launches have windows too short
   to test, so "freezes precede launches" may really be "freezes precede BIG launches".
 - **The Fable-5-window break is identified, and it is not behavioral tuning** [V]: 2.1.162 removed
@@ -590,3 +611,9 @@ bun run report -m claude-opus-5                        # transitions: sections A
   it flips exactly at capture-session boundaries (every capture in the 2026-08-11 23:43–23:58 session
   reads false; the docker sweep reads true), not at version boundaries. A mixed-mode corpus will show
   spurious attestation "transitions"; never date a change by this field.
+- **Prompts before the 2.1.55 restructure embed `Today's date`**, so two captures of the SAME build
+  taken on different days have different shas. A backfill that crosses midnight manufactures churn
+  (measured: raw 1.0.x churn read 41%; date-normalized it is 22%). Any sha comparison touching
+  1.0.0–2.1.54 must normalize the date line alongside the kernel line; `prompt_sha256` in the
+  manifest is raw by design (byte-exact file binding) and must not be compared across capture days
+  in that range.

@@ -1,10 +1,10 @@
 # Claude Code tool evolution
 
 What the tool definitions the CLI sends — names, descriptions, input schemas — did across
-255 CLI versions (1.0.0 → 2.1.229), tracked separately from the
+369 CLI versions (1.0.0 → 2.1.229), tracked separately from the
 system prompt because they change independently of it.
 
-Generated 2026-08-12 by `bun run tools` — do not edit by hand; regenerate instead.
+Generated 2026-08-13 by `bun run tools` — do not edit by hand; regenerate instead.
 
 - **desc** revisions are description rewrites (prompt engineering); **schema** revisions are
   `input_schema` changes (interface changes). They are counted separately on purpose.
@@ -48,17 +48,48 @@ Generated 2026-08-12 by `bun run tools` — do not edit by hand; regenerate inst
 Only transitions that changed the toolset are listed. Adjacent versions missing a sidecar are
 compared across the gap.
 
-- `1.0.0 → 1.0.10` schema: Edit, MultiEdit · desc: Bash, Edit, MultiEdit, Write, TodoWrite
-- `1.0.10 → 1.0.22` +exit_plan_mode · schema: NotebookRead, NotebookEdit · desc: Task, Bash, TodoWrite
-- `1.0.22 → 1.0.32` schema: NotebookEdit · desc: Task, Bash, exit_plan_mode
-- `1.0.32 → 1.0.42` schema: TodoRead · desc: Bash, WebFetch, WebSearch
-- `1.0.42 → 1.0.52` −TodoRead · schema: Grep · desc: Task, Grep
-- `1.0.52 → 1.0.62` exit_plan_mode→ExitPlanMode · schema: Task · desc: Task, Read
-- `1.0.62 → 1.0.72` +BashOutput +KillBash · −NotebookRead · schema: Bash, TodoWrite · desc: Task, Bash, Read
-- `1.0.72 → 1.0.80` desc: Task
-- `1.0.80 → 1.0.83` desc: Task, Bash
-- `1.0.83 → 1.0.90` schema: TodoWrite · desc: TodoWrite
-- `1.0.93 → 1.0.103` −LS · schema: Bash · desc: Task, Bash, Read
+- `1.0.0 → 1.0.1` desc: Bash
+- `1.0.1 → 1.0.2` desc: Bash
+- `1.0.2 → 1.0.3` schema: Edit · desc: Bash
+- `1.0.3 → 1.0.4` desc: Bash
+- `1.0.4 → 1.0.5` desc: Bash
+- `1.0.5 → 1.0.6` desc: Bash
+- `1.0.6 → 1.0.7` desc: 4 tools reworded
+- `1.0.7 → 1.0.8` schema: Edit, MultiEdit · desc: Bash, Edit, MultiEdit, TodoWrite
+- `1.0.8 → 1.0.9` desc: Bash
+- `1.0.9 → 1.0.10` desc: Bash
+- `1.0.10 → 1.0.11` desc: Bash
+- `1.0.11 → 1.0.14` desc: Bash
+- `1.0.14 → 1.0.15` desc: Bash
+- `1.0.15 → 1.0.16` desc: Task, Bash
+- `1.0.16 → 1.0.17` desc: Bash
+- `1.0.17 → 1.0.18` desc: Bash
+- `1.0.18 → 1.0.19` +exit_plan_mode · desc: Task, Bash, TodoWrite
+- `1.0.21 → 1.0.22` schema: NotebookRead, NotebookEdit · desc: Bash
+- `1.0.22 → 1.0.23` schema: NotebookEdit · desc: Bash
+- `1.0.24 → 1.0.25` desc: Task
+- `1.0.31 → 1.0.32` desc: exit_plan_mode
+- `1.0.34 → 1.0.35` schema: TodoRead · desc: Bash
+- `1.0.35 → 1.0.36` desc: WebSearch
+- `1.0.39 → 1.0.40` desc: WebSearch
+- `1.0.41 → 1.0.42` desc: WebFetch
+- `1.0.43 → 1.0.44` −TodoRead · desc: Task
+- `1.0.44 → 1.0.45` schema: Grep · desc: Grep
+- `1.0.56 → 1.0.57` exit_plan_mode→ExitPlanMode · desc: Task
+- `1.0.57 → 1.0.58` desc: Read
+- `1.0.59 → 1.0.60` schema: Task · desc: Task
+- `1.0.63 → 1.0.64` desc: Task
+- `1.0.67 → 1.0.68` −NotebookRead · desc: Bash, Read
+- `1.0.68 → 1.0.69` schema: TodoWrite
+- `1.0.70 → 1.0.71` desc: Task
+- `1.0.71 → 1.0.72` +BashOutput +KillBash · schema: Bash · desc: Task, Bash
+- `1.0.73 → 1.0.74` desc: Task
+- `1.0.77 → 1.0.78` desc: Task
+- `1.0.80 → 1.0.81` desc: Task, Bash
+- `1.0.85 → 1.0.86` schema: TodoWrite · desc: TodoWrite
+- `1.0.88 → 1.0.89` schema: TodoWrite · desc: TodoWrite
+- `1.0.96 → 1.0.98` −LS · desc: Task, Bash, Read
+- `1.0.98 → 1.0.103` schema: Bash · desc: Bash
 - `1.0.107 → 1.0.114` KillBash→KillShell · desc: Task, Bash
 - `1.0.117 → 1.0.125` +SlashCommand · schema: Bash · desc: Bash
 - `1.0.125 → 1.0.128` schema: Bash · desc: Bash
@@ -146,12 +177,22 @@ compared across the gap.
 - `2.1.104 → 2.1.105` +ListMcpResourcesTool +ReadMcpResourceTool · schema: EnterWorktree · desc: Agent, EnterWorktree
 - `2.1.105 → 2.1.107` −ListMcpResourcesTool −ReadMcpResourceTool
 - `2.1.107 → 2.1.108` desc: Bash
-- `2.1.108 → 2.1.111` schema: Skill · desc: Agent, Bash, Skill
-- `2.1.112 → 2.1.116` desc: Bash
-- `2.1.117 → 2.1.123` desc: Agent, Read
-- `2.1.123 → 2.1.128` desc: Read
-- `2.1.128 → 2.1.138` schema: Bash · desc: EnterPlanMode, EnterWorktree
-- `2.1.138 → 2.1.141` schema: Grep · desc: Agent, ScheduleWakeup
+- `2.1.108 → 2.1.109` +ListMcpResourcesTool +ReadMcpResourceTool
+- `2.1.110 → 2.1.111` −ListMcpResourcesTool −ReadMcpResourceTool · schema: Skill · desc: Agent, Bash, Skill
+- `2.1.112 → 2.1.113` +ListMcpResourcesTool +ReadMcpResourceTool · desc: Bash
+- `2.1.114 → 2.1.116` −ListMcpResourcesTool −ReadMcpResourceTool
+- `2.1.117 → 2.1.118` +ListMcpResourcesTool +ReadMcpResourceTool · desc: Read
+- `2.1.119 → 2.1.120` desc: Agent
+- `2.1.122 → 2.1.123` −ListMcpResourcesTool −ReadMcpResourceTool
+- `2.1.123 → 2.1.124` +ListMcpResourcesTool +ReadMcpResourceTool
+- `2.1.126 → 2.1.128` −ListMcpResourcesTool −ReadMcpResourceTool · desc: Read
+- `2.1.128 → 2.1.129` +ListMcpResourcesTool +ReadMcpResourceTool · desc: EnterPlanMode
+- `2.1.131 → 2.1.132` schema: Bash
+- `2.1.132 → 2.1.133` desc: EnterWorktree
+- `2.1.137 → 2.1.138` −ListMcpResourcesTool −ReadMcpResourceTool
+- `2.1.138 → 2.1.139` +ListMcpResourcesTool +ReadMcpResourceTool · desc: Agent
+- `2.1.139 → 2.1.140` desc: ScheduleWakeup
+- `2.1.140 → 2.1.141` −ListMcpResourcesTool −ReadMcpResourceTool · schema: Grep
 - `2.1.141 → 2.1.142` +TaskCreate +TaskGet +TaskList +TaskUpdate · −TodoWrite · desc: Bash
 - `2.1.150 → 2.1.152` desc: AskUserQuestion
 - `2.1.153 → 2.1.154` +Workflow · desc: Agent, AskUserQuestion, Bash, Edit, Glob, Grep, Read, WebFetch, WebSearch, Write
@@ -160,15 +201,18 @@ compared across the gap.
 - `2.1.160 → 2.1.161` desc: TaskOutput
 - `2.1.161 → 2.1.162` −Glob −Grep · desc: Bash, EnterPlanMode, NotebookEdit
 - `2.1.162 → 2.1.163` desc: Workflow
-- `2.1.165 → 2.1.170` schema: Agent · desc: Bash, Workflow
+- `2.1.165 → 2.1.166` desc: Workflow
+- `2.1.169 → 2.1.170` schema: Agent · desc: Bash
 - `2.1.170 → 2.1.172` desc: Bash
 - `2.1.175 → 2.1.176` schema: Agent
 - `2.1.177 → 2.1.178` schema: Agent · desc: Agent, Skill, Workflow
 - `2.1.185 → 2.1.186` +SendMessage
 - `2.1.186 → 2.1.187` −AskUserQuestion −EnterPlanMode −ExitPlanMode
-- `2.1.190 → 2.1.197` +ReportFindings
-- `2.1.197 → 2.1.200` schema: Agent, ReportFindings, TaskStop · desc: Agent, SendMessage, TaskStop, Workflow
-- `2.1.201 → 2.1.204` schema: EnterWorktree, ScheduleWakeup · desc: EnterWorktree, ScheduleWakeup, SendMessage
+- `2.1.195 → 2.1.196` +ReportFindings
+- `2.1.197 → 2.1.198` schema: Agent, TaskStop · desc: Agent, TaskStop, Workflow
+- `2.1.198 → 2.1.199` schema: ReportFindings · desc: SendMessage
+- `2.1.201 → 2.1.202` schema: ScheduleWakeup · desc: ScheduleWakeup
+- `2.1.202 → 2.1.203` schema: EnterWorktree · desc: EnterWorktree, SendMessage
 - `2.1.206 → 2.1.207` desc: ScheduleWakeup
 - `2.1.210 → 2.1.211` desc: Agent
 - `2.1.211 → 2.1.212` schema: ReportFindings
@@ -180,55 +224,55 @@ compared across the gap.
 - `2.1.226 → 2.1.227` schema: Agent, SendMessage · desc: Agent
 - `2.1.228 → 2.1.229` desc: Workflow
 
-131 of 254 transitions changed the toolset.
+175 of 368 transitions changed the toolset.
 
 ## Lifespans (claude-opus-5)
 
 | tool | first | last | versions | desc revisions | schema revisions | |
 | --- | --- | --- | ---: | ---: | ---: | --- |
-| Bash | 1.0.0 | 2.1.229 | 254 | 43 | 12 | active |
-| Edit | 1.0.0 | 2.1.229 | 254 | 5 | 3 | active |
-| Glob | 1.0.0 | 2.1.161 | 206 | 5 | 1 | **removed** |
-| Grep | 1.0.0 | 2.1.161 | 206 | 3 | 7 | **removed** |
-| LS | 1.0.0 | 1.0.93 | 12 | 0 | 0 | **removed** |
-| MultiEdit | 1.0.0 | 1.0.128 | 18 | 1 | 1 | **removed** |
-| NotebookEdit | 1.0.0 | 2.1.229 | 254 | 1 | 3 | active |
-| NotebookRead | 1.0.0 | 1.0.62 | 7 | 0 | 1 | **removed** |
-| Read | 1.0.0 | 2.1.229 | 254 | 12 | 3 | active |
-| Task | 1.0.0 | 2.1.62 | 144 | 30 | 10 | **removed** |
-| TodoRead | 1.0.0 | 1.0.42 | 5 | 0 | 1 | **removed** |
-| TodoWrite | 1.0.0 | 2.1.141 | 188 | 5 | 3 | **removed** |
-| WebFetch | 1.0.0 | 2.1.229 | 254 | 7 | 1 | active |
-| WebSearch | 1.0.0 | 2.1.229 | 254 | 6 | 1 | active |
-| Write | 1.0.0 | 2.1.229 | 254 | 3 | 1 | active |
-| exit_plan_mode | 1.0.22 | 1.0.52 | 4 | 1 | 0 | **removed** |
-| ExitPlanMode | 1.0.62 | 2.1.186 | 217 | 8 | 11 | **removed** |
-| BashOutput | 1.0.72 | 2.0.64 | 68 | 2 | 0 | **removed** |
-| KillBash | 1.0.72 | 1.0.107 | 7 | 0 | 0 | **removed** |
+| Bash | 1.0.0 | 2.1.229 | 368 | 61 | 12 | active |
+| Edit | 1.0.0 | 2.1.229 | 368 | 6 | 4 | active |
+| Glob | 1.0.0 | 2.1.161 | 308 | 5 | 1 | **removed** |
+| Grep | 1.0.0 | 2.1.161 | 308 | 3 | 7 | **removed** |
+| LS | 1.0.0 | 1.0.96 | 94 | 0 | 0 | **removed** |
+| MultiEdit | 1.0.0 | 1.0.128 | 101 | 2 | 1 | **removed** |
+| NotebookEdit | 1.0.0 | 2.1.229 | 368 | 1 | 3 | active |
+| NotebookRead | 1.0.0 | 1.0.67 | 66 | 0 | 1 | **removed** |
+| Read | 1.0.0 | 2.1.229 | 368 | 12 | 3 | active |
+| Task | 1.0.0 | 2.1.62 | 227 | 35 | 10 | **removed** |
+| TodoRead | 1.0.0 | 1.0.43 | 42 | 0 | 1 | **removed** |
+| TodoWrite | 1.0.0 | 2.1.141 | 290 | 6 | 4 | **removed** |
+| WebFetch | 1.0.0 | 2.1.229 | 368 | 7 | 1 | active |
+| WebSearch | 1.0.0 | 2.1.229 | 368 | 7 | 1 | active |
+| Write | 1.0.0 | 2.1.229 | 368 | 3 | 1 | active |
+| exit_plan_mode | 1.0.19 | 1.0.56 | 38 | 1 | 0 | **removed** |
+| ExitPlanMode | 1.0.57 | 2.1.186 | 274 | 8 | 11 | **removed** |
+| BashOutput | 1.0.72 | 2.0.64 | 88 | 2 | 0 | **removed** |
+| KillBash | 1.0.72 | 1.0.107 | 27 | 0 | 0 | **removed** |
 | KillShell | 1.0.114 | 2.1.18 | 92 | 1 | 1 | **removed** |
 | SlashCommand | 1.0.125 | 2.0.72 | 67 | 5 | 0 | **removed** |
-| Skill | 2.0.20 | 2.1.229 | 220 | 10 | 4 | active |
-| EnterPlanMode | 2.0.51 | 2.1.186 | 162 | 4 | 1 | **removed** |
+| Skill | 2.0.20 | 2.1.229 | 251 | 10 | 4 | active |
+| EnterPlanMode | 2.0.51 | 2.1.186 | 185 | 4 | 1 | **removed** |
 | AgentOutputTool | 2.0.60 | 2.0.64 | 5 | 0 | 0 | **removed** |
-| TaskOutput | 2.0.65 | 2.1.229 | 179 | 3 | 1 | active |
-| AskUserQuestion | 2.0.71 | 2.1.186 | 142 | 4 | 4 | **removed** |
+| TaskOutput | 2.0.65 | 2.1.229 | 210 | 3 | 1 | active |
+| AskUserQuestion | 2.0.71 | 2.1.186 | 165 | 4 | 4 | **removed** |
 | LSP | 2.0.74 | 2.0.77 | 4 | 0 | 1 | **removed** |
-| TaskStop | 2.1.19 | 2.1.229 | 148 | 1 | 1 | active |
-| EnterWorktree | 2.1.51 | 2.1.229 | 120 | 5 | 4 | active |
-| Agent | 2.1.63 | 2.1.229 | 110 | 17 | 10 | active |
+| TaskStop | 2.1.19 | 2.1.229 | 179 | 1 | 1 | active |
+| EnterWorktree | 2.1.51 | 2.1.229 | 151 | 5 | 4 | active |
+| Agent | 2.1.63 | 2.1.229 | 141 | 17 | 10 | active |
 | ToolSearch | 2.1.69 | 2.1.69 | 1 | 0 | 0 | **removed** |
-| CronCreate | 2.1.72 | 2.1.229 | 103 | 2 | 2 | active |
-| CronDelete | 2.1.72 | 2.1.229 | 103 | 1 | 0 | active |
-| CronList | 2.1.72 | 2.1.229 | 103 | 1 | 0 | active |
-| ExitWorktree | 2.1.72 | 2.1.229 | 103 | 0 | 0 | active |
-| ScheduleWakeup | 2.1.101 | 2.1.229 | 79 | 3 | 1 | active |
-| ListMcpResourcesTool | 2.1.105 | 2.1.105 | 1 | 0 | 0 | **removed** |
-| ReadMcpResourceTool | 2.1.105 | 2.1.105 | 1 | 0 | 0 | **removed** |
-| TaskCreate | 2.1.142 | 2.1.229 | 66 | 0 | 0 | active |
-| TaskGet | 2.1.142 | 2.1.229 | 66 | 0 | 0 | active |
-| TaskList | 2.1.142 | 2.1.229 | 66 | 0 | 0 | active |
-| TaskUpdate | 2.1.142 | 2.1.229 | 66 | 0 | 0 | active |
-| Workflow | 2.1.154 | 2.1.229 | 55 | 8 | 0 | active |
-| SendMessage | 2.1.186 | 2.1.229 | 32 | 2 | 2 | active |
-| ReportFindings | 2.1.197 | 2.1.229 | 29 | 0 | 2 | active |
+| CronCreate | 2.1.72 | 2.1.229 | 134 | 2 | 2 | active |
+| CronDelete | 2.1.72 | 2.1.229 | 134 | 1 | 0 | active |
+| CronList | 2.1.72 | 2.1.229 | 134 | 1 | 0 | active |
+| ExitWorktree | 2.1.72 | 2.1.229 | 134 | 0 | 0 | active |
+| ScheduleWakeup | 2.1.101 | 2.1.229 | 110 | 3 | 1 | active |
+| ListMcpResourcesTool | 2.1.105 | 2.1.140 | 20 | 0 | 0 | **removed** |
+| ReadMcpResourceTool | 2.1.105 | 2.1.140 | 20 | 0 | 0 | **removed** |
+| TaskCreate | 2.1.142 | 2.1.229 | 78 | 0 | 0 | active |
+| TaskGet | 2.1.142 | 2.1.229 | 78 | 0 | 0 | active |
+| TaskList | 2.1.142 | 2.1.229 | 78 | 0 | 0 | active |
+| TaskUpdate | 2.1.142 | 2.1.229 | 78 | 0 | 0 | active |
+| Workflow | 2.1.154 | 2.1.229 | 67 | 8 | 0 | active |
+| SendMessage | 2.1.186 | 2.1.229 | 40 | 2 | 2 | active |
+| ReportFindings | 2.1.196 | 2.1.229 | 34 | 0 | 2 | active |
 
