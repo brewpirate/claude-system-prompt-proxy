@@ -119,8 +119,34 @@ with a reason, and no capture file is written unless you ask for one with `--kee
 A dated snapshot counts as the model it is a snapshot of (`claude-opus-5` → `claude-opus-5-20260101`),
 and aliases are expected to resolve, so neither is treated as substitution.
 
+Every exclusion's `exclusion_detail` names the exact bail that fired (which screen, how many submit
+attempts, what the API answered) — and for on-screen failures it quotes the final screen, so fixing a
+new TUI variant is usually one `SCREEN_RULES` row in `src/capture.ts`.
+
 Re-running skips successful captures but always retries exclusions — a model can become available, and a
-network can come back. Use `--force` to redo everything.
+network can come back. Use `--force` to redo everything. Whether a `model-remapped` exclusion is worth
+retrying is era-dependent; see `docs/entrypoint-eras.md` for the measured map of which models each
+CLI era's interactive mode can actually reach.
+
+## The interactive driver
+
+`--interactive` drives the real TUI through tmux. Every screen the TUI shows is either matched by a
+rule in `SCREEN_RULES` (trust dialog, onboarding, login, input box) or triggers a fast bail that
+records the screen itself — never a silent 120s timeout. The driver's failure classes, all bounded
+and cause-tagged in the manifest:
+
+| outcome | typical cost | notes |
+| --- | --- | --- |
+| capture | ~5s | submit → prompt-bearing request within ~200ms |
+| `model-remapped` | ~4s | catalog resolved the id to something else; judge blocks the poison |
+| login screen | ~2s | credential/identity race; heals on retry (see Docker sandbox below) |
+| dialog loop | ~10s | a dialog ignoring Enter is re-answered, then escalated to option-select (`1` + Enter), then bailed with the screen quoted |
+| unrecognized screen | ≤15s | no rule matched a stable pre-submit screen; the bail quotes it |
+| prompt-less stall | ≤30s | submits re-pressed every 10s (old TUIs' paste heuristics can eat the first Enter); bail counts the attempts |
+
+Every run appends a full-verbosity, timestamped stream to `<out>/capture.log` regardless of
+`--debug` (the flag only controls the terminal), and the manifest is written after every cell, so an
+interrupted sweep never loses completed records.
 
 ## Comparing captures
 
@@ -192,7 +218,10 @@ state that isolation does not cover yet, and the route should be closed.
 `sandbox/capture-in-docker.sh` runs the whole tool — proxy, npm installs, CLI — inside a container. This
 is a *security* boundary more than a fidelity one: a version sweep npm-installs dozens of historical CLI
 builds, each with postinstall-script rights, and that trust belongs in a throwaway filesystem rather than
-on the host. Only the repo, the credentials file, and outbound HTTPS cross the boundary.
+on the host. Only the repo, the credentials file, the account-identity keys of `~/.claude.json`
+(mounted read-only; the tool seeds `oauthAccount`/`userID` into each scratch HOME — without them,
+2.0.x-era TUIs intermittently show the login screen despite valid credentials), and outbound HTTPS
+cross the boundary.
 
 ```bash
 bun install                                                # once; node_modules is mounted in

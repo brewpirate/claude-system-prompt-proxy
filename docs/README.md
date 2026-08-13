@@ -19,6 +19,7 @@ Which files are **generated** (edit the generator, never the file) and which are
 | [`prompt-evolution.md`](prompt-evolution.md) | the thematic chart: dated events, eras, findings, standing caveats — evidence-tiered |
 | [`prompt-ownership.md`](prompt-ownership.md) | the Safeguards ownership chain for the security clause |
 | [`methodology.md`](methodology.md) | how to trust (and distrust) this corpus: confound catalog, tiers, retraction log |
+| [`entrypoint-eras.md`](entrypoint-eras.md) | which models each CLI era's interactive mode can reach: the remap/passthrough/fallback seams, dated and wire-verified |
 | [`tldr/`](tldr/) | dated public-facing summaries, kept as written |
 | [`../corpus/README.md`](../corpus/README.md) | the research database: schema, design rules, query guide |
 
