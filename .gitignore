@@ -12,6 +12,8 @@ node_modules
 
 # captures are data, not source — point --out somewhere deliberate if you want to commit them
 captures
+captures-cli
+*.zip
 
 # caches
 *.tsbuildinfo
