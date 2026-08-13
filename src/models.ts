@@ -144,7 +144,26 @@ function mermaidTimeline(model: string, points: SpineRow[]): string[] {
     if (events.length > 0) entries.push({ row, events })
   }
 
-  const lines = ['```mermaid', 'timeline', `    title ${clean(model)} — family eras and structural events`]
+  // Color = family era, IDENTICAL across every dossier so color reads as family at a glance:
+  //   amber #b45309  claude-code era   (the original product identity)
+  //   blue  #1d4ed8  sdk-legacy era    (the SDK fork, 1.0.128+)
+  //   green #047857  harness era       (the lean rewrite, 2.1.154+)
+  // cScale indices are positional per diagram, but every model's spine starts at 1.0.0 and walks the
+  // same era sequence, so position == family in all dossiers. If a future spine ever starts mid-era,
+  // revisit this mapping.
+  const THEME =
+    "%%{init: {'theme':'base','themeVariables':{" +
+    "'cScale0':'#b45309','cScaleLabel0':'#ffffff'," +
+    "'cScale1':'#1d4ed8','cScaleLabel1':'#ffffff'," +
+    "'cScale2':'#047857','cScaleLabel2':'#ffffff'}}}%%"
+  const lines = [
+    'Color legend: **amber** claude-code era · **blue** sdk-legacy era · **green** harness era — identical in every dossier.',
+    '',
+    '```mermaid',
+    THEME,
+    'timeline TD',
+    `    title ${clean(model)} — family eras and structural events`,
+  ]
   let currentFamily: string | null = null
   for (const { row, events } of entries) {
     if (row.family !== currentFamily) {

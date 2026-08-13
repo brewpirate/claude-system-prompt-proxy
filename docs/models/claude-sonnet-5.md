@@ -23,8 +23,11 @@ Generated 2026-08-13 by `bun run models` — regenerate, don't edit. Spine: sdk-
 
 ## Prompt timeline
 
+Color legend: **amber** claude-code era · **blue** sdk-legacy era · **green** harness era — identical in every dossier.
+
 ```mermaid
-timeline
+%%{init: {'theme':'base','themeVariables':{'cScale0':'#b45309','cScaleLabel0':'#ffffff','cScale1':'#1d4ed8','cScaleLabel1':'#ffffff','cScale2':'#047857','cScaleLabel2':'#ffffff'}}}%%
+timeline TD
     title claude-sonnet-5 — family eras and structural events
     section claude-code era
         1.0.0<br>2025-05-22 : first capture, 12.7KB
