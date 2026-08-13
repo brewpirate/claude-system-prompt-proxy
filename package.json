@@ -19,6 +19,7 @@
     "doctor": "bun run src/doctor.ts",
     "models": "bun run src/models.ts",
     "version-docs": "bun run src/version-docs.ts",
+    "corrections": "bun run src/corrections.ts",
     "typecheck": "tsc --noEmit",
     "test": "bun test"
   },
