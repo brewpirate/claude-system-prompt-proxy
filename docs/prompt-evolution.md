@@ -62,7 +62,10 @@ it is marked [U]. Legacy tree now lives at `.local/legacy/old/` (moved out of `c
 - Absent entirely until **(1.0.22, 1.0.32]**, then **defensive-only** ("Refuse to create, modify, or
   improve code that may be used maliciously"); **liberalized at exactly 2.0.24** to authorized
   dual-use ("CTF challenges… Dual-use security tools require clear authorization context");
-  **reverted to defensive-only at (2.1.17, 2.1.21]**; re-liberalized (2.1.21, 2.1.28] and unchanged since.
+  **reverted to defensive-only at exactly 2.1.20** (published 2026-01-27), **restored at exactly
+  2.1.23** (2026-01-29) — a fleet-wide, three-release, TWO-DAY reversion window, bounded on both
+  sides by full-resolution capture (research.db `versions` query; corrects this file's earlier
+  (2.1.17, 2.1.21] / (2.1.21, 2.1.28] brackets). Unchanged since.
 - Only three changes in 94 versions, always wholesale swaps, always in the top ~2% of the prompt, and
   the only behavioral content to survive the Harness 80% cut into the 5410B minimum.
 - Owned by a different team than the rest of the prompt (Safeguards; source file carries an
