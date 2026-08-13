@@ -6,8 +6,9 @@
 // composes and sends a prompt before it learns the model is unavailable. Every rejection below is a way
 // that claim can be false.
 
+import type { Subprocess } from 'bun'
 import { mkdir, rm } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
+import { homedir, tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import type { Options } from './config.ts'
 import { renderCapture, sha256 } from './markdown.ts'
@@ -32,10 +33,12 @@ export type CaptureResult = {
 
 /**
  * True when `actual` is `expected` or a dated snapshot of it (`claude-opus-5` → `claude-opus-5-20260101`).
- * Snapshot resolution is normal and must not be mistaken for substitution.
+ * Only a date tail counts: `claude-sonnet-4` → `claude-sonnet-4-5` is a sibling model, not a snapshot,
+ * and a bare prefix rule would wave those through both the remap and the substitution checks.
  */
 function isSameModel(expected: string, actual: string): boolean {
-  return actual === expected || actual.startsWith(`${expected}-`)
+  if (actual === expected) return true
+  return actual.startsWith(`${expected}-`) && /^\d{8}$/.test(actual.slice(expected.length + 1))
 }
 
 export type Verdict = { reason: ExclusionReason; detail: string } | null
@@ -76,12 +79,78 @@ export function judge(candidate: PromptCandidate, requestedModel: string): Verdi
   return null
 }
 
-async function runCli(params: {
-  binPath: string
-  model: string
-  options: Options
-  baseUrl: string
-}): Promise<{ output: string; timedOut: boolean }> {
+const SCRATCH_HOME_NAME = 'system-prompt-capture-home'
+
+/**
+ * The CLI child's environment, built from scratch rather than inherited: stray ANTHROPIC_* / CLAUDE_*
+ * variables change the composed prompt invisibly, and the nested-session markers (CLAUDECODE,
+ * CLAUDE_CODE_ENTRYPOINT) make newer CLIs refuse to start when this tool is driven from inside one.
+ * Only what the CLI needs to run and authenticate passes through.
+ */
+const ENV_PASSTHROUGH = ['PATH', 'TERM', 'LANG', 'LC_ALL', 'ANTHROPIC_API_KEY', 'ANTHROPIC_AUTH_TOKEN'] as const
+
+/** Substrings that cannot appear in a properly isolated capture; a hit means host state leaked in. */
+export function contaminationMarkers(promptText: string, realHome: string): string[] {
+  const markers: string[] = []
+  if (promptText.includes(realHome)) markers.push(`the real home path (${realHome})`)
+  if (promptText.includes('gitStatus:')) markers.push('a gitStatus block')
+  return markers
+}
+
+/**
+ * A scratch HOME the CLI treats as the user's, wiped and re-seeded per run.
+ *
+ * WHY: user-level state is composed into the prompt. Measured on the pre-rewrite sweep: the global
+ * ~/.claude/CLAUDE.md appeared verbatim inside captures, and live `git status` output (of the tool's own
+ * repo, changing as the sweep wrote its output) accounted for spurious prompt changes. An empty cwd does
+ * not close this: the memory path still embeds the real home directory (machine-scoped, username-leaking),
+ * and nothing stops a CLI version from composing user settings in again. A scratch HOME removes every
+ * user-level input except the credentials, seeded in so the CLI can still authenticate.
+ */
+async function prepareScratchHome(): Promise<{
+  home: string
+  realCredentialsPath: string
+  seededCredentials: string | null
+}> {
+  const home = join(tmpdir(), SCRATCH_HOME_NAME)
+  await rm(home, { recursive: true, force: true })
+  await mkdir(join(home, '.claude'), { recursive: true })
+  // Enough onboarding state that a pristine config does not drop `-p` into first-run setup. The
+  // interactive TUI checks more than the credentials file: without the account identity from the real
+  // ~/.claude.json some versions intermittently show the login screen despite valid credentials
+  // (observed as random per-model "did not finish" exclusions). Only identity keys are copied — no
+  // settings, so prompt composition stays isolated.
+  const config: Record<string, unknown> = { hasCompletedOnboarding: true }
+  try {
+    const realConfig = await Bun.file(join(homedir(), '.claude.json')).json()
+    for (const key of ['oauthAccount', 'userID'] as const) {
+      if (realConfig?.[key] !== undefined) config[key] = realConfig[key]
+    }
+  } catch {
+    // No real config (API-key auth): the bare onboarding flag is all there is to seed.
+  }
+  await Bun.write(join(home, '.claude.json'), `${JSON.stringify(config)}\n`)
+
+  const realCredentialsPath = join(homedir(), '.claude', '.credentials.json')
+  const realCredentials = Bun.file(realCredentialsPath)
+  let seededCredentials: string | null = null
+  if (await realCredentials.exists()) {
+    seededCredentials = await realCredentials.text()
+    await Bun.write(join(home, '.claude', '.credentials.json'), seededCredentials)
+  }
+  return { home, realCredentialsPath, seededCredentials }
+}
+
+type RunEnvironment = {
+  scratchDir: string
+  home: string
+  environment: Record<string, string>
+  realCredentialsPath: string
+  seededCredentials: string | null
+}
+
+/** Shared by both runners: stable empty cwd, scratch HOME, and the from-scratch environment. */
+async function prepareRunEnvironment(options: Options, baseUrl: string): Promise<RunEnvironment> {
   // Two properties matter here, and a random temp dir only has the first.
   //
   // EMPTY: run from a real project and its CLAUDE.md, git state and settings are composed into the
@@ -91,34 +160,193 @@ async function runCli(params: {
   // derived memory path), so a randomly named directory changes the prompt bytes on every single run.
   // Measured: 2.1.220 and 2.1.223 differed by 4 bytes, and the whole difference was the temp dir name.
   // A fixed path makes prompt_sha256 comparable across runs, which is the point of the tool.
-  const scratchDir = params.options.cwd ?? join(tmpdir(), SCRATCH_DIR_NAME)
-  if (params.options.cwd === null) {
+  const scratchDir = options.cwd ?? join(tmpdir(), SCRATCH_DIR_NAME)
+  if (options.cwd === null) {
     // Cleared, never deleted afterwards: a stable, reliably empty directory. Only ever the tool's own
     // path under the temp dir — a user-supplied --cwd is left untouched.
     await rm(scratchDir, { recursive: true, force: true })
   }
   await mkdir(scratchDir, { recursive: true })
 
-  const environment: Record<string, string | undefined> = { ...process.env, ANTHROPIC_BASE_URL: params.baseUrl }
-  // Newer CLIs refuse to start inside another Claude Code session ("cannot be launched inside another
-  // Claude Code session"). This tool is often driven from one, and the inherited markers would silently
-  // void every run.
-  delete environment.CLAUDECODE
-  delete environment.CLAUDE_CODE_ENTRYPOINT
+  const { home, realCredentialsPath, seededCredentials } = await prepareScratchHome()
+  const environment: Record<string, string> = {
+    HOME: home,
+    ANTHROPIC_BASE_URL: baseUrl,
+    // Freeze runtime feature flags: GrowthBook values are fetched over nonessential traffic and are
+    // cached-may-be-stale, so a mid-run fetch could mutate prompt composition. The scratch HOME already
+    // starts each run with an empty flag cache; this stops the refill, making "baseline" exact.
+    CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1',
+    // The auto-updater/installer migration runs on first launch from a pristine HOME — which is EVERY
+    // launch here — and can mutate the very install being measured. Observed: a sweep's pinned
+    // `.versions/<v>/node_modules/.bin/claude` disappeared between two runs of the same version.
+    DISABLE_AUTOUPDATER: '1',
+  }
+  for (const key of ENV_PASSTHROUGH) {
+    const value = process.env[key]
+    if (value !== undefined) environment[key] = value
+  }
+  return { scratchDir, home, environment, realCredentialsPath, seededCredentials }
+}
 
-  const child = Bun.spawn([params.binPath, '-p', params.options.prompt, '--model', params.model], {
-    cwd: scratchDir,
-    env: environment,
-    stdout: 'pipe',
-    stderr: 'pipe',
-    timeout: params.options.timeoutSeconds * 1000,
-  })
+/**
+ * An OAuth refresh during the run lands in the scratch copy; write it back so the user's real session
+ * is not left holding a stale (possibly rotated-out) token.
+ */
+async function writeBackCredentials(run: RunEnvironment): Promise<void> {
+  const scratchCredentials = Bun.file(join(run.home, '.claude', '.credentials.json'))
+  if (run.seededCredentials !== null && (await scratchCredentials.exists())) {
+    const refreshed = await scratchCredentials.text()
+    if (refreshed !== run.seededCredentials) await Bun.write(run.realCredentialsPath, refreshed)
+  }
+}
+
+async function runCli(params: {
+  binPath: string
+  model: string
+  options: Options
+  baseUrl: string
+}): Promise<{ output: string; timedOut: boolean }> {
+  const run = await prepareRunEnvironment(params.options, params.baseUrl)
+
+  let child: Subprocess<'ignore', 'pipe', 'pipe'>
+  try {
+    child = Bun.spawn([params.binPath, '-p', params.options.prompt, '--model', params.model], {
+      cwd: run.scratchDir,
+      env: run.environment,
+      stdout: 'pipe',
+      stderr: 'pipe',
+      timeout: params.options.timeoutSeconds * 1000,
+    })
+  } catch (error) {
+    // A binary that vanished (auto-update, interrupted install) is this run's failure, not the sweep's:
+    // surface it as a normal no-prompt exclusion so the remaining (version × model) pairs still run.
+    return { output: `could not launch ${params.binPath}: ${error instanceof Error ? error.message : String(error)}`, timedOut: false }
+  }
   const [stdout, stderr] = await Promise.all([new Response(child.stdout).text(), new Response(child.stderr).text()])
   await child.exited
+
+  await writeBackCredentials(run)
+
   // The timeout is the only thing that signals this child, so `killed` is exactly "timed out". Do not
   // also test the exit code: the CLI traps SIGTERM and exits 143 rather than dying by signal, so
   // `exitCode === null` (true for a plain binary) is false here and would misreport the cause.
   return { output: `${stdout}\n${stderr}`.trim(), timedOut: child.killed }
+}
+
+/**
+ * Drive the interactive TUI (`cc_entrypoint=cli`) in a detached tmux session.
+ *
+ * `-p` composes a DIFFERENT prompt from an interactive session — different identity line, different
+ * section set — so an interactive corpus is its own tree, never comparable with sdk-cli captures.
+ * The TUI needs a real terminal and shows dialogs before its input box; this reads the screen and
+ * answers each distinct dialog once:
+ *   - folder-trust prompt   -> Enter (accepts the preselected "Yes, proceed")
+ *   - theme/onboarding      -> Enter
+ *   - input box visible     -> type the elicitation message, Enter
+ * Completion is decided by the PROXY, not the screen: `captured()` turns true once a system prompt
+ * with a settled upstream has been recorded, plus a grace pause so the largest candidate wins.
+ */
+async function runCliInteractive(params: {
+  binPath: string
+  model: string
+  options: Options
+  baseUrl: string
+  captured: () => boolean
+  /** True once ANY /v1/messages request reached the proxy — the send-verify signal. */
+  progressed: () => boolean
+}): Promise<{ output: string; timedOut: boolean }> {
+  const probe = Bun.spawnSync(['tmux', '-V'], { stdout: 'pipe', stderr: 'pipe' })
+  if (probe.exitCode !== 0) {
+    return { output: 'interactive capture needs tmux on PATH (used as the terminal driver)', timedOut: false }
+  }
+
+  const run = await prepareRunEnvironment(params.options, params.baseUrl)
+  const session = `spp-${Date.now().toString(36)}`
+  // A launcher script sidesteps every quoting hazard of passing env + argv through tmux's shell-command.
+  const launcher = join(run.scratchDir, '.spp-launch.sh')
+  const exports = Object.entries(run.environment)
+    .map(([key, value]) => `export ${key}=${JSON.stringify(value)}`)
+    .join('\n')
+  await Bun.write(launcher, `#!/bin/sh\ncd ${JSON.stringify(run.scratchDir)}\n${exports}\nexec ${JSON.stringify(params.binPath)} --model ${JSON.stringify(params.model)}\n`)
+
+  const started = Bun.spawnSync(
+    ['tmux', 'new-session', '-d', '-s', session, '-x', '220', '-y', '50', `sh ${launcher}`],
+    { stdout: 'pipe', stderr: 'pipe' },
+  )
+  if (started.exitCode !== 0) {
+    return { output: `tmux new-session failed: ${started.stderr.toString().trim()}`, timedOut: false }
+  }
+
+  const deadline = Date.now() + params.options.timeoutSeconds * 1000
+  let sentMessage = false
+  let sentMessageAt = 0
+  let lastPane = ''
+  let lastAnswered = ''
+  let lastActionAt = 0
+  const sendEnter = () => {
+    Bun.spawnSync(['tmux', 'send-keys', '-t', session, 'Enter'])
+    lastActionAt = Date.now()
+  }
+  try {
+    while (Date.now() < deadline) {
+      if (params.captured()) {
+        // Grace so the harness prompt can displace any smaller probe that arrived first.
+        await Bun.sleep(1500)
+        return { output: lastPane, timedOut: false }
+      }
+      const paneResult = Bun.spawnSync(['tmux', 'capture-pane', '-p', '-t', session], { stdout: 'pipe', stderr: 'pipe' })
+      if (paneResult.exitCode !== 0) {
+        // Session gone: the CLI exited on its own (auth failure, crash). Not a timeout.
+        return { output: lastPane, timedOut: false }
+      }
+      const pane = paneResult.stdout.toString()
+      lastPane = pane
+
+      // A login screen is unwinnable headless (option 1 opens a browser). Bail with the diagnostic
+      // instead of burning the whole timeout; the fix is identity seeding, not waiting.
+      if (/select login method|claude account with subscription/i.test(pane)) {
+        return { output: `login screen despite seeded credentials:\n${pane}`, timedOut: false }
+      }
+
+      // Answer dialogs. A DISTINCT screen is answered immediately; the SAME screen is re-answered
+      // after a cooldown — a keystroke can race the dialog's render and vanish (observed: a trust
+      // dialog sitting unanswered for 120s because answer-once refused to repeat itself).
+      const canAct = pane !== lastAnswered || Date.now() - lastActionAt > 3000
+      if (canAct && pane.trim().length > 0) {
+        if (/do you trust the files|trust this folder|yes, proceed/i.test(pane)) {
+          sendEnter()
+          lastAnswered = pane
+        } else if (/choose the text style|looks best with your|press enter to continue|enter to confirm/i.test(pane)) {
+          sendEnter()
+          lastAnswered = pane
+        } else if (!sentMessage && /\? for shortcuts|^\s*│?\s*>\s/m.test(pane)) {
+          Bun.spawnSync(['tmux', 'send-keys', '-t', session, '-l', params.options.prompt])
+          sendEnter()
+          sentMessage = true
+          sentMessageAt = Date.now()
+          lastAnswered = pane
+        }
+      }
+
+      // Send-verify-resend: typed text can sit unsubmitted when the Enter raced a repaint (observed:
+      // the elicitation message idle in the input box for 120s). If nothing reached the proxy well
+      // after sending, re-submit; if the text itself is gone, retype from scratch.
+      if (sentMessage && !params.progressed() && Date.now() - sentMessageAt > 10_000) {
+        if (pane.includes(params.options.prompt.slice(0, 24))) {
+          sendEnter()
+        } else {
+          sentMessage = false
+        }
+        sentMessageAt = Date.now()
+      }
+
+      await Bun.sleep(400)
+    }
+    return { output: lastPane, timedOut: true }
+  } finally {
+    Bun.spawnSync(['tmux', 'kill-session', '-t', session], { stdout: 'pipe', stderr: 'pipe' })
+    await writeBackCredentials(run)
+  }
 }
 
 export async function captureOne(params: {
@@ -133,7 +361,18 @@ export async function captureOne(params: {
   let cliOutput = ''
   let timedOut = false
   try {
-    const run = await runCli({ binPath: params.binPath, model, options, baseUrl: proxy.baseUrl })
+    const shared = { binPath: params.binPath, model, options, baseUrl: proxy.baseUrl }
+    const run = options.interactive
+      ? await runCliInteractive({
+          ...shared,
+          // The proxy is the completion signal: a recorded system prompt whose upstream has settled.
+          captured: () => {
+            const best = proxy.best()
+            return best !== null && best.upstream !== null
+          },
+          progressed: () => proxy.sawMessagesRequest(),
+        })
+      : await runCli(shared)
     cliOutput = run.output
     timedOut = run.timedOut
   } finally {
@@ -145,8 +384,12 @@ export async function captureOne(params: {
 
   if (candidate === null) {
     const tail = cliOutput.slice(-DIAGNOSTIC_TAIL_LENGTH).trim()
+    // Timeout messages carry whether the proxy saw traffic: a wedge BEFORE the first request (retry
+    // usually heals it) reads differently from a run that reached the API and stalled after.
     const cause = timedOut
-      ? `the CLI did not finish within ${options.timeoutSeconds}s`
+      ? proxy.sawMessagesRequest()
+        ? `timed out after ${options.timeoutSeconds}s having reached the API without a system prompt`
+        : `timed out after ${options.timeoutSeconds}s without ever calling the proxy (wedged pre-request — a retry usually heals this)`
       : proxy.sawMessagesRequest()
         ? 'the CLI reached the API but never sent a system prompt'
         : 'the CLI never called the proxy (this version may not honour ANTHROPIC_BASE_URL)'
@@ -159,7 +402,12 @@ export async function captureOne(params: {
       servedModel: null,
       ccVersion: null,
       ccEntrypoint: null,
+      ccAttestation: null,
+      ccWorkload: null,
       promptBytes: 0,
+      systemBlockBytes: null,
+      toolsSha256: null,
+      toolCount: null,
       promptSha256: null,
       upstreamStatus: null,
       exclusionReason: 'no-prompt-captured',
@@ -182,7 +430,12 @@ export async function captureOne(params: {
     servedModel: candidate.upstream?.servedModel ?? null,
     ccVersion: candidate.ccVersion,
     ccEntrypoint: candidate.ccEntrypoint,
+    ccAttestation: candidate.ccAttestation,
+    ccWorkload: candidate.ccWorkload,
     promptBytes: candidate.promptBytes,
+    systemBlockBytes: candidate.systemBlockBytes,
+    toolsSha256: candidate.toolsSha256,
+    toolCount: candidate.toolCount,
     promptSha256: sha256(candidate.promptText),
     upstreamStatus: candidate.upstream?.status ?? null,
     exclusionReason: verdict?.reason ?? null,
@@ -194,12 +447,21 @@ export async function captureOne(params: {
     const absolutePath = join(options.outDir, relativePath)
     await mkdir(dirname(absolutePath), { recursive: true })
     await Bun.write(absolutePath, renderCapture(record, candidate.promptText))
+    if (options.keepTools && candidate.toolsJson !== null) {
+      // Alongside the capture, same basename: the tool definitions are the other instruction channel
+      // of the same request, and tools_sha256 in the frontmatter binds the two files together.
+      await Bun.write(absolutePath.replace(/\.md$/, '.tools.json'), `${candidate.toolsJson}\n`)
+    }
   }
 
   const aliasNote = model.startsWith('claude-') || candidate.bodyModel === model ? '' : ` (alias → ${candidate.bodyModel})`
+  // Tripwire, not a guarantee: the isolated HOME and empty cwd should make these markers impossible, so
+  // any hit means a CLI version found a path to host state that isolation does not cover yet.
+  const leakage = contaminationMarkers(candidate.promptText, homedir())
+  const leakNote = leakage.length > 0 ? ` — WARNING: prompt contains ${leakage.join(' and ')}` : ''
   const summary =
     verdict === null
-      ? `captured ${candidate.promptBytes}B${aliasNote} → ${relativePath}`
-      : `excluded (${verdict.reason}) — ${verdict.detail}`
+      ? `captured ${candidate.promptBytes}B${aliasNote} → ${relativePath}${leakNote}`
+      : `excluded (${verdict.reason}) — ${verdict.detail}${leakNote}`
   return { record, summary }
 }

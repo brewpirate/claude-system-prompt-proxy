@@ -9,6 +9,13 @@
   },
   "scripts": {
     "capture": "bun run src/index.ts",
+    "report": "bun run src/report.ts",
+    "lineage": "bun run src/lineage.ts",
+    "releases": "bun run src/releases.ts",
+    "tools": "bun run src/tools.ts",
+    "clean": "bun run src/clean.ts",
+    "diff": "bun run src/diff.ts",
+    "doctor": "bun run src/doctor.ts",
     "typecheck": "tsc --noEmit",
     "test": "bun test"
   },
@@ -19,6 +26,7 @@
     "typescript": "^5"
   },
   "dependencies": {
+    "kysely": "^0.29.5",
     "zod": "^4.4.3"
   }
 }

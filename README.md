@@ -39,14 +39,23 @@ selector only when you want a different one; at most one may be given.
 | `--latest` | — | Install and capture the newest version published to npm. |
 | `--stride <n>` / `--min-version <v>` | — / `1.0.0` | Sweep every nth published version at or above a floor. |
 | `-m, --model <id>` | see `--help` | Model to capture. Repeatable or comma-separated. |
-| `-o, --out <dir>` | `./captures` | Output directory. |
+| `-o, --out <dir>` | `./captures` (`./captures-cli` with `--interactive`) | Output directory. |
+| `--interactive` | off | Capture the interactive TUI (`cc_entrypoint=cli`) via tmux instead of `-p` (`sdk-cli`). |
 | `--keep-excluded` | off | Also write excluded prompts under `_excluded/` as evidence. |
+| `--keep-tools` | off | Also write each capture's tool definitions JSON alongside the `.md`. |
 | `--force` | off | Re-capture runs already recorded as captured. |
 | `--cwd <dir>` | a fixed empty temp dir | Working directory for the CLI run. |
 
 Pinned versions are installed under `.versions/<v>/` and invoked from there, so your global `claude` is
 never touched. They are deleted after each version unless `--keep-installs` is passed. The default path
 installs nothing.
+
+**Interactive captures are a second corpus, not more rows in the first.** The `cli` entrypoint
+composes a different prompt family from `-p` (measured at 2.1.223: interactive still opens
+"You are Claude Code…", the identity line the sdk family dropped at 1.0.128), so `--interactive`
+defaults to its own tree (`./captures-cli`, own manifest) and `diff` refuses to compare across the
+two. Requires `tmux` on PATH; the TUI runs in a detached session, dialogs (folder trust, theme)
+are answered automatically, and completion is signalled by the proxy, not the screen.
 
 ## Output
 
@@ -82,7 +91,11 @@ You are a Claude agent, built on Anthropic's Claude Agent SDK.
 
 `requested_model` is what you asked for; `model_id` is what the CLI actually sent (they differ when you
 pass an alias like `opus`); `served_model` is what the API reported serving. `cc_version` is the harness's
-own build string, which is finer-grained than the npm version.
+own build string, which is finer-grained than the npm version. `system_block_bytes` preserves the wire
+partition (the `system` field is an array of blocks; the body flattens it), `tools_sha256` / `tool_count`
+fingerprint the request's tool definitions — the second instruction channel — and `cc_attestation` /
+`cc_workload` record extra billing-header markers (an attestation token appearing is the early warning
+that base-URL interception may become server-verified).
 
 ## Exclusions
 
@@ -129,13 +142,171 @@ Two caveats before trusting a diff:
 - **Entrypoints are not comparable.** `cc_entrypoint=sdk-cli` (what `-p` produces) composes a different
   prompt from an interactive `cli` session. The tool warns when a run spans more than one. Compare like
   with like.
-- **Captures are machine-scoped.** The prompt embeds absolute paths from the host. Compare captures taken
-  on the same machine, or pass the same `--cwd` on both.
+- **Captures are machine-scoped only at the edges.** User-level paths are isolated away (see below), but
+  the prompt still embeds the OS/kernel version string, and the scratch paths live under the platform
+  temp dir (`/tmp` on Linux, per-user on macOS). Cross-machine diffs work between like platforms;
+  cross-platform ones need those lines normalized first.
+
+### Querying the whole corpus
+
+Grep and diff answer questions about two files. For questions about all of them — *which models carry this
+rule right now, when did that sentence disappear, what does this model lack that its siblings have* — build
+the research database:
+
+```bash
+bun run corpus/ingest.ts                        # index every capture (~25s), idempotent
+bun run corpus/query.ts absent claude-opus-5    # set difference: what siblings have and it lacks
+```
+
+It is an index over the captures, not a replacement: delete it and it rebuilds from the files. See
+[`corpus/README.md`](corpus/README.md).
+
+## Isolation
+
+A capture must measure the CLI version and the model — nothing else. The predecessor of this tool ran
+from a real repo with a real HOME, and its captures embedded the global `~/.claude/CLAUDE.md` verbatim
+plus live `git status` output that changed as the sweep wrote its own files. Both are prompt
+contamination: bytes that vary for reasons unrelated to what is being measured.
+
+Every run is therefore isolated on three fronts:
+
+- **Scratch cwd** — a fixed, empty directory under the temp dir, so no project state (CLAUDE.md, git,
+  settings) exists to be composed in. A user-supplied `--cwd` overrides this deliberately.
+- **Scratch HOME** — `$HOME` points at a fixed directory that is wiped and re-seeded per run, so global
+  settings, memory, plugins, and the real home path cannot reach the prompt. Only two things are seeded:
+  an onboarding marker, and a copy of `~/.claude/.credentials.json` so the CLI can authenticate. If the
+  CLI refreshes the OAuth token mid-run, the refreshed file is written back to the real location.
+- **Environment allowlist** — the CLI child inherits nothing except `PATH`, `TERM`, locale, and the
+  `ANTHROPIC_API_KEY` / `ANTHROPIC_AUTH_TOKEN` auth variables. Stray `ANTHROPIC_*` / `CLAUDE_*` variables
+  cannot alter the composed prompt, and the nested-session markers that make newer CLIs refuse to start
+  inside another Claude Code session are never present. `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1` is
+  always set, so runtime feature flags cannot be fetched mid-run — combined with the empty flag cache in
+  the scratch HOME, flag-gated sections are structurally absent and "baseline" is exact.
+
+Isolation is checked, not assumed: if a captured prompt still contains the real home path or a
+`gitStatus:` block, the run summary carries a WARNING — that means a CLI version found a route to host
+state that isolation does not cover yet, and the route should be closed.
+
+### Docker sandbox
+
+`sandbox/capture-in-docker.sh` runs the whole tool — proxy, npm installs, CLI — inside a container. This
+is a *security* boundary more than a fidelity one: a version sweep npm-installs dozens of historical CLI
+builds, each with postinstall-script rights, and that trust belongs in a throwaway filesystem rather than
+on the host. Only the repo, the credentials file, and outbound HTTPS cross the boundary.
+
+```bash
+bun install                                                # once; node_modules is mounted in
+sandbox/capture-in-docker.sh --cli-version 2.1.223 -m claude-opus-5
+sandbox/capture-in-docker.sh --stride 20 --min-version 2.0.0
+```
+
+There is no `claude` on the container's PATH, so the default `--installed` selection cannot work in the
+sandbox — always pass a version selector. Container and host captures are byte-identical except for the
+`OS Version` line, which reports the container engine's kernel (measured: a 3-byte `linuxkit` vs host
+kernel difference). Captures taken all-host or all-container hash-compare cleanly; don't mix the two.
+
+## Analysing a corpus
+
+Every script reads `./captures` by default and takes `-m <model>` where a model lens applies
+(default `claude-opus-5`).
+
+| script | question it answers |
+| --- | --- |
+| `bun run diff` | what exactly differs between two captures |
+| `bun run report` | which sections/tools changed at each version transition |
+| `bun run lineage` | which content survives across releases, and how edited |
+| `bun run tools` | how the tool definitions evolved → `docs/tools.md` |
+| `bun run releases` | version publish dates, gaps, downloads → `docs/releases.md` |
+| `bun run clean` | strip account-state tools out of an already-captured corpus |
+| `bun run doctor` | is the corpus internally consistent |
+
+### diff — compare two captures
+
+```bash
+bun run diff 2.1.152 2.1.154                          # one model across two versions
+bun run diff 2.1.152 2.1.154 -m claude-sonnet-5
+bun run diff 2.1.228 -m claude-opus-5,claude-opus-4-8  # two models at one version
+```
+
+Section-anchored body hunks plus a definition-aware tool diff (added/removed/renamed/schema
+changed/description reworded). Two guards keep a diff honest: identical shas short-circuit to
+"identical", and **different entrypoints hard-refuse** (`--force` to override) — that diff would
+measure the entrypoint, not the change.
+
+### report and lineage — transitions and survival
+
+```bash
+bun run report  -m claude-opus-5     # per-version transitions: sections added/removed/rewritten, tool changes
+bun run lineage -m claude-opus-5     # which content survives across releases, and how often it is reworded
+bun run lineage -m claude-opus-5 --trace "defensive security"   # one rule's full wording history
+```
+
+`report` answers *what changed at version N*. `lineage` answers *what has persisted, and how edited* —
+a different question, and one a diff cannot reach. Content is chained across versions by word-overlap
+similarity rather than exact match, because **zero sentences survive this corpus verbatim**: the role
+line spans every version but was reworded once ("interactive CLI tool" → "interactive agent"), so exact
+matching reports nothing and the durable content hides.
+
+Lineage flags: `--similarity` (default 0.6, the point below which two sentences are different content
+rather than one edited sentence), `--gap` (default 2, how many versions a lineage may vanish for and
+still count as the same content — the security policy genuinely reverts and returns), `--min-span`,
+`--top`.
+
+Caveat when reading the table: environment lines rank near the top by construction. The working
+directory appears in every version because isolation pins it, which is an artifact of the harness, not
+evidence that Anthropic considers it load-bearing.
+
+### tools — tool-definition evolution
+
+```bash
+bun run tools                        # -> docs/tools.md
+bun run tools -m claude-sonnet-5     # change the reference model for timeline and lifespans
+```
+
+Needs `.tools.json` sidecars (capture with `--keep-tools`). Tracks description rewrites (prompt
+engineering) separately from `input_schema` changes (interface changes), detects renames by schema
+identity, and renders a tool × model matrix whose **variants** column counts distinct definitions —
+models can share every tool *name* while carrying different *definitions*.
+
+### releases — publication metadata
+
+```bash
+bun run releases                     # -> docs/releases.md
+```
+
+Fetches the npm registry (all versions, publish dates, deprecations — ⚠ rows) and per-version weekly
+downloads. Downloads cover the **last 7 days only**; npm keeps no per-version history, so the column is
+a snapshot, not a total.
+
+### clean — strip environment tools
+
+```bash
+bun run clean -- --dry-run           # report what would be stripped
+bun run clean
+```
+
+Connector (`cp__*`) and MCP (`mcp__*`) tools are account state, not CLI surface — whether a capture
+contains the Microsoft 365 suite depends on what was wired into the capturing account that day. The
+proxy filters them at capture time; `clean` applies the same rule to an existing corpus, rewriting
+sidecar + frontmatter + manifest together so `tools_sha256` stays verifiable. Idempotent.
+
+### doctor — corpus integrity
+
+```bash
+bun run doctor                       # exit 0 = healthy (warnings allowed), exit 1 = errors
+bun run doctor path/to/captures
+```
+
+Checks the things that have actually gone wrong: sha bindings (`prompt_sha256`, `tools_sha256` verify
+against file contents), manifest ↔ disk agreement (clobbered records, missing files, orphans),
+connector contamination, sidecar coverage, incomplete version rows, stale `_excluded` evidence, and
+entrypoint uniformity. ERROR means the corpus lies somewhere; warn means it is incomplete but honest.
+Run it after any concurrent sweeps or manual surgery.
 
 ## Development
 
 ```bash
-bun test           # classification rules, capture-file round-trip, version selection
+bun test           # capture classification, file round-trip, version selection, diff/tool semantics, manifest merging
 bun run typecheck
 ```
 

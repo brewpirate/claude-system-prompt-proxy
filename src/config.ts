@@ -23,8 +23,12 @@ export const DEFAULT_MODELS = [
   'claude-fable-5',
 ] as const
 
-/** Semver with an optional prerelease/build tail, e.g. `2.1.220` or `2.1.220.ef5`. */
-const VersionString = z.string().regex(/^\d+\.\d+\.\d+/, 'expected a semver version like 2.1.223')
+/**
+ * Semver with an optional prerelease/build tail, e.g. `2.1.220` or `2.1.220.ef5`. The charset is closed
+ * (no `/`): the version becomes a directory name under `.versions/` that is later `rm -rf`ed, and an
+ * open tail would let `1.0.0/../..` resolve outside the install root.
+ */
+const VersionString = z.string().regex(/^\d+\.\d+\.\d+[0-9A-Za-z.+-]*$/, 'expected a semver version like 2.1.223')
 
 const Options = z
   .strictObject({
@@ -48,6 +52,14 @@ const Options = z
     keepInstalls: z.boolean(),
     /** Write excluded prompts (as evidence) under `_excluded/` instead of discarding them. */
     keepExcluded: z.boolean(),
+    /** Write each capture's tool definitions JSON alongside the markdown. */
+    keepTools: z.boolean(),
+    /**
+     * Drive the interactive TUI (cc_entrypoint=cli) via tmux instead of `-p` (sdk-cli). The two
+     * entrypoints compose DIFFERENT prompts, so interactive captures default to their own output
+     * directory — the trees must never be mixed or diffed against each other.
+     */
+    interactive: z.boolean(),
     force: z.boolean(),
   })
   .refine(
@@ -97,7 +109,13 @@ Models
 Output
   -o, --out <dir>         Output directory. Default ./captures
       --keep-excluded     Also write excluded prompts under _excluded/ as evidence.
+      --keep-tools        Also write each capture's tool definitions JSON alongside the .md.
       --force             Re-capture runs the manifest already records as captured.
+
+Entrypoint
+      --interactive       Capture the interactive TUI (cc_entrypoint=cli) via tmux instead of -p
+                          (sdk-cli). Different prompt family; output defaults to ./captures-cli so
+                          the two corpora never mix. Requires tmux on PATH.
 
 Run behaviour
       --prompt <text>     Message sent to elicit the prompt. Default "reply with the single word: ok"
@@ -126,6 +144,8 @@ export function parseOptions(argv: string[]): Options {
       cwd: { type: 'string' },
       'keep-installs': { type: 'boolean' },
       'keep-excluded': { type: 'boolean' },
+      'keep-tools': { type: 'boolean' },
+      interactive: { type: 'boolean' },
       force: { type: 'boolean' },
       help: { type: 'boolean', short: 'h' },
     },
@@ -135,6 +155,13 @@ export function parseOptions(argv: string[]): Options {
   if (values.help) {
     process.stdout.write(USAGE)
     process.exit(0)
+  }
+
+  // `minVersion` always has a value (the 1.0.0 default), so the schema cannot tell "given but unused"
+  // apart from "defaulted"; only the raw flags can. Silently ignoring the flag would let a typo'd sweep
+  // capture something other than what was asked.
+  if (values['min-version'] !== undefined && values.stride === undefined) {
+    throw new Error('--min-version only applies to a --stride sweep')
   }
 
   // `-m a,b -m c` and `-m a -m b` are both natural to type; accept either.
@@ -156,13 +183,17 @@ export function parseOptions(argv: string[]): Options {
     latest: values.latest ?? false,
     stride: numeric(values.stride, '--stride'),
     minVersion: values['min-version'] ?? '1.0.0',
-    outDir: values.out ?? './captures',
+    // Interactive prompts are a different document family; parking them in the sdk tree would poison
+    // both corpora, so the DEFAULT out dir differs by mode. An explicit -o always wins.
+    outDir: values.out ?? (values.interactive === true ? './captures-cli' : './captures'),
     port: numeric(values.port, '--port') ?? 0,
     prompt: values.prompt ?? 'reply with the single word: ok',
     timeoutSeconds: numeric(values.timeout, '--timeout') ?? 120,
     cwd: values.cwd ?? null,
     keepInstalls: values['keep-installs'] ?? false,
     keepExcluded: values['keep-excluded'] ?? false,
+    keepTools: values['keep-tools'] ?? false,
+    interactive: values.interactive ?? false,
     force: values.force ?? false,
   })
 
