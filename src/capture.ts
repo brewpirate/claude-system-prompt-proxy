@@ -251,6 +251,12 @@ async function prepareRunEnvironment(options: Options, baseUrl: string): Promise
     // launch here — and can mutate the very install being measured. Observed: a sweep's pinned
     // `.versions/<v>/node_modules/.bin/claude` disappeared between two runs of the same version.
     DISABLE_AUTOUPDATER: '1',
+    // A child git spawned by the CLI (observed: 2.0.63's marketplace fetch) can write a credential
+    // prompt onto the shared TTY and EAT STDIN — the TUI's trust dialog then ignores every keystroke
+    // the driver sends (diagnosed from a dialog-loop bail whose screen quoted "Username for
+    // 'https://github.com':" under the dialog). Make git fail fast instead of prompting.
+    GIT_TERMINAL_PROMPT: '0',
+    GIT_ASKPASS: 'true',
   }
   for (const key of ENV_PASSTHROUGH) {
     const value = process.env[key]
