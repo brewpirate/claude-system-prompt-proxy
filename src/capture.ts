@@ -114,7 +114,16 @@ export const SCREEN_RULES: ScreenRule[] = [
 ]
 
 export function classifyScreen(pane: string): ScreenRule | null {
-  for (const rule of SCREEN_RULES) if (rule.pattern.test(pane)) return rule
+  // Match against the ACTIVE region — the last non-empty lines — not the whole pane: some builds
+  // (observed: 1.0.45) keep an already-answered dialog's text in the scrollback above the live
+  // input box, and whole-pane matching classified the residue forever (a dialog loop on a screen
+  // that had long since advanced). The TUI renders whatever it is currently asking at the bottom.
+  const active = pane
+    .split('\n')
+    .filter(line => line.trim().length > 0)
+    .slice(-20)
+    .join('\n')
+  for (const rule of SCREEN_RULES) if (rule.pattern.test(active)) return rule
   return null
 }
 
