@@ -11,13 +11,14 @@
 // - GitHub tags (github.com/anthropics/claude-code): linked where a tag exists. Tagging started partway
 //   through the release history, so early versions have no tag; the version cell is plain text there.
 
+import { settings } from './settings.ts'
 import { z } from 'zod'
 import { PACKAGE_NAME } from './config.ts'
 import { compareVersions } from './versions.ts'
 
 const GITHUB_REPO = 'anthropics/claude-code'
-const OUTPUT_PATH = new URL('../docs/releases.md', import.meta.url).pathname
-const VERSIONS_JSON_PATH = new URL('../corpus/versions.json', import.meta.url).pathname
+const OUTPUT_PATH = settings.releasesDoc
+const VERSIONS_JSON_PATH = settings.versionsJson
 
 const RegistryMeta = z.looseObject({
   // `time` maps every version to its publish instant, plus bookkeeping keys `created` and `modified`.

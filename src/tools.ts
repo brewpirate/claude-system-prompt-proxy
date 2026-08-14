@@ -11,6 +11,7 @@
 // engineering, a changed input_schema is an interface change. Conflating them would bury the rare,
 // load-bearing schema changes under routine description churn.
 
+import { settings } from './settings.ts'
 import { readdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import { z } from 'zod'
@@ -19,7 +20,7 @@ import { compareVersions } from './versions.ts'
 
 const EXCLUDED_SUBDIR = '_excluded'
 const DEFAULT_REFERENCE_MODEL = 'claude-opus-5'
-const OUTPUT_PATH = new URL('../docs/tools.md', import.meta.url).pathname
+const OUTPUT_PATH = settings.toolsDoc
 
 const ToolDefinition = z.looseObject({
   name: z.string().min(1),
@@ -184,7 +185,7 @@ function renderEvent(diff: RosterDiff): string {
 async function main(): Promise<void> {
   const args = process.argv.slice(2)
   const referenceModel = args.includes('-m') ? args[args.indexOf('-m') + 1]! : DEFAULT_REFERENCE_MODEL
-  const outDir = args.find((arg, index) => arg !== '-m' && args[index - 1] !== '-m') ?? './captures'
+  const outDir = args.find((arg, index) => arg !== '-m' && args[index - 1] !== '-m') ?? settings.sdkTree
 
   const byModel = await loadToolsets(outDir)
   const reference = byModel.get(referenceModel)

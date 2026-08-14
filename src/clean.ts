@@ -16,6 +16,7 @@
 // Idempotent: a clean corpus rewrites nothing. Prompt bodies are never touched — the connector names do
 // not appear in any captured prompt, only in tool definitions.
 
+import { settings } from './settings.ts'
 import { readdir } from 'node:fs/promises'
 import { join, relative } from 'node:path'
 import { z } from 'zod'
@@ -43,7 +44,7 @@ async function sidecarPaths(outDir: string): Promise<string[]> {
 async function main(): Promise<void> {
   const args = process.argv.slice(2)
   const dryRun = args.includes('--dry-run')
-  const outDir = args.find(arg => arg !== '--dry-run') ?? './captures'
+  const outDir = args.find(arg => arg !== '--dry-run') ?? settings.sdkTree
 
   const manifest = await readManifest(outDir)
   const removedByName = new Map<string, number>()

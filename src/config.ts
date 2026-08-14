@@ -1,6 +1,7 @@
 // Command-line surface. `parseArgs` does the tokenising; zod owns every rule about what a valid
 // configuration is, so an invalid invocation fails before a single CLI is installed or a request sent.
 
+import { settings } from './settings.ts'
 import { parseArgs } from 'node:util'
 import { z } from 'zod'
 
@@ -189,7 +190,7 @@ export function parseOptions(argv: string[]): Options {
     minVersion: values['min-version'] ?? '1.0.0',
     // Interactive prompts are a different document family; parking them in the sdk tree would poison
     // both corpora, so the DEFAULT out dir differs by mode. An explicit -o always wins.
-    outDir: values.out ?? (values.interactive === true ? './captures-cli' : './captures'),
+    outDir: values.out ?? (values.interactive === true ? settings.cliTree : settings.sdkTree),
     port: numeric(values.port, '--port') ?? 0,
     prompt: values.prompt ?? 'reply with the single word: ok',
     timeoutSeconds: numeric(values.timeout, '--timeout') ?? 120,

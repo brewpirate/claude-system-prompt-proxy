@@ -7,6 +7,7 @@
 // its position relative to the fleet at the newest build, and its entrypoint parity — all mechanical,
 // all regenerable.
 
+import { settings } from './settings.ts'
 import { readdir, mkdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import { parseCapture, sha256 } from './markdown.ts'
@@ -18,8 +19,8 @@ import { readManifest } from './manifest.ts'
 import type { RunRecord } from './record.ts'
 
 const EXCLUDED_SUBDIR = '_excluded'
-const OUTPUT_DIR = new URL('../docs/models', import.meta.url).pathname
-const VERSIONS_JSON = new URL('../corpus/versions.json', import.meta.url).pathname
+const OUTPUT_DIR = settings.docsModelsDir
+const VERSIONS_JSON = settings.versionsJson
 const TOP_LINEAGES = 10
 
 /**
@@ -184,8 +185,8 @@ function mermaidTimeline(model: string, points: SpineRow[]): string[] {
 
 async function main(): Promise<void> {
   const args = process.argv.slice(2)
-  const outDir = args.find(arg => !arg.startsWith('-')) ?? './captures'
-  const cliDir = './captures-cli'
+  const outDir = args.find(arg => !arg.startsWith('-')) ?? settings.sdkTree
+  const cliDir = settings.cliTree
   const dates = await loadDates()
   await mkdir(OUTPUT_DIR, { recursive: true })
 

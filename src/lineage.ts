@@ -10,6 +10,7 @@
 // A lineage is one piece of content followed through time: first version, last version, how many
 // releases it spans, and how many distinct wordings it went through.
 
+import { settings } from './settings.ts'
 import { readdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import { parseCapture } from './markdown.ts'
@@ -181,7 +182,7 @@ function parseArgs(argv: string[]): {
   }
   const positional = argv.filter((arg, index) => !arg.startsWith('-') && !argv[index - 1]?.startsWith('-'))
   return {
-    outDir: positional[0] ?? './captures',
+    outDir: positional[0] ?? settings.sdkTree,
     model: value('-m', 'claude-opus-5'),
     top: Number(value('--top', '30')),
     minSpan: Number(value('--min-span', '2')),

@@ -9,6 +9,7 @@
 // Frontmatter is validated by the project's own `RunRecord` schema via `parseCapture` rather than a
 // second parser, so the capture writer and the ingester cannot disagree about the contract.
 
+import { settings } from '../src/settings.ts'
 import { readdir } from 'node:fs/promises'
 import { basename, join, relative } from 'node:path'
 import { createHash } from 'node:crypto'
@@ -31,11 +32,11 @@ import {
   type DB,
 } from './schema.ts'
 
-const DB_PATH = 'corpus/research.db'
+const DB_PATH = settings.corpusDb
 /** Inserts are batched: one statement per row over 590k rows is dominated by statement overhead. */
 const LINE_BATCH = 500
 /** Capture tree -> entrypoint. The two entrypoints compose different prompts and must never be mixed. */
-const TREES: Record<string, string> = { captures: 'sdk-cli', 'captures-cli': 'cli' }
+const TREES: Record<string, string> = { [settings.sdkTree.replace(/^\.\//, '')]: 'sdk-cli', [settings.cliTree.replace(/^\.\//, '')]: 'cli' }
 const EXCLUDED_DIR = '_excluded'
 
 /** Optional npm publish dates so temporal queries work offline: `{ "2.1.229": "2026-08-12", … }`. */
@@ -265,7 +266,7 @@ async function main(): Promise<void> {
   // would then take inserts for columns that no longer mean what the schema says. Fail loudly instead.
   assertSchema(raw)
 
-  const datesFile = Bun.file('corpus/versions.json')
+  const datesFile = Bun.file(settings.versionsJson)
   const dates = (await datesFile.exists()) ? VersionDates.parse(await datesFile.json()) : {}
 
   // Kysely for every write: the DB type then guards column names and types at compile time, so a schema

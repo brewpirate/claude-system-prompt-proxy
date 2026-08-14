@@ -10,6 +10,7 @@
 // Launch-day deltas are COMPUTED fresh from the captures so they track re-captures and normalization
 // fixes automatically.
 
+import { settings } from './settings.ts'
 import { readdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import { parseCapture, sha256 } from './markdown.ts'
@@ -17,10 +18,10 @@ import { sectionsOf, normalizePrompt } from './report.ts'
 import { loadSidecar, diffRoster } from './tools.ts'
 import { compareVersions } from './versions.ts'
 
-const SDK_TREE = './captures'
+const SDK_TREE = settings.sdkTree
 const EXCLUDED_SUBDIR = '_excluded'
-const OUTPUT_PATH = new URL('../docs/launches.md', import.meta.url).pathname
-const VERSIONS_JSON = new URL('../corpus/versions.json', import.meta.url).pathname
+const OUTPUT_PATH = settings.launchesDoc
+const VERSIONS_JSON = settings.versionsJson
 
 type Launch = {
   model: string

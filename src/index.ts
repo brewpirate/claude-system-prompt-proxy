@@ -2,6 +2,7 @@
 // Entry point: expand the version selection, run every (version × model) pair, and keep the manifest
 // truthful as it goes.
 
+import { settings } from './settings.ts'
 import { mkdir } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { captureOne } from './capture.ts'
@@ -11,7 +12,7 @@ import { readManifest, writeManifest } from './manifest.ts'
 import { runKey, type RunRecord } from './record.ts'
 import { ensureCli, readCliVersion, removeInstall, selectVersions, type ResolvedCli } from './versions.ts'
 
-const INSTALL_ROOT = '.versions'
+const INSTALL_ROOT = settings.installRoot
 
 function log(message: string): void {
   process.stderr.write(`${message}\n`)

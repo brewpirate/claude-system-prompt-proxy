@@ -7,16 +7,17 @@
 // changes), plus the per-model variant matrix at the newest build — where the per-model rollout waves
 // and the "which models lack which rules" splits live.
 
+import { settings } from './settings.ts'
 import { readdir, mkdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import { loadSidecar, diffRoster, type ToolFingerprint } from './tools.ts'
 import { compareVersions } from './versions.ts'
 
-const SDK_TREE = './captures'
+const SDK_TREE = settings.sdkTree
 const EXCLUDED_SUBDIR = '_excluded'
 const SPINE_MODEL = 'claude-opus-5'
-const OUTPUT_DIR = new URL('../docs/tools', import.meta.url).pathname
-const VERSIONS_JSON = new URL('../corpus/versions.json', import.meta.url).pathname
+const OUTPUT_DIR = settings.docsToolsDir
+const VERSIONS_JSON = settings.versionsJson
 
 /** Timeline shows rewrites at or above this; smaller deltas stay in the table. */
 const TIMELINE_REWRITE_FLOOR = 200
