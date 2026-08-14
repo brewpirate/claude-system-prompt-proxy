@@ -235,7 +235,7 @@ async function main(): Promise<void> {
         .map(entry => `${entry!.descriptionSha}:${entry!.schemaSha}`),
     ).size
     if (variants > 1) divergentDefinitions += 1
-    lines.push(`| ${tool} | ${cells.join(' | ')} | ${variants > 1 ? `**${variants}**` : '1'} |`)
+    lines.push(`| [${tool}](tools/${tool}.md) | ${cells.join(' | ')} | ${variants > 1 ? `**${variants}**` : '1'} |`)
   }
   const universal = allCurrentTools.filter(tool => models.every(model => latestByModel.get(model)!.tools.has(tool)))
   lines.push(
@@ -274,7 +274,7 @@ async function main(): Promise<void> {
   )
   for (const span of spans) {
     lines.push(
-      `| ${span.name} | ${span.firstVersion} | ${span.lastVersion} | ${span.versionsPresent} | ${span.descriptionRevisions} | ${span.schemaRevisions} | ${span.active ? 'active' : '**removed**'} |`,
+      `| [${span.name}](tools/${span.name}.md) | ${span.firstVersion} | ${span.lastVersion} | ${span.versionsPresent} | ${span.descriptionRevisions} | ${span.schemaRevisions} | ${span.active ? 'active' : '**removed**'} |`,
     )
   }
   lines.push('')
