@@ -200,7 +200,11 @@ async function prepareScratchHome(): Promise<{
   }
   const configText = `${JSON.stringify(config)}\n`
   await Bun.write(join(home, '.claude.json'), configText)
-  logLine(`scratch: seeded .claude.json sha=${sha256(configText).slice(0, 8)} keys=[${Object.keys(config).join(',')}]`)
+  // The account fingerprint makes multi-account sweeps attributable from the log alone: prompt
+  // composition is subscription-tier-dependent (feature flags evaluate with the tier), so "which
+  // account swept this cell" must be answerable. sha8 of the identity keys — no PII in the log.
+  const accountTag = config.oauthAccount !== undefined ? sha256(JSON.stringify(config.oauthAccount)).slice(0, 8) : 'none'
+  logLine(`scratch: seeded .claude.json sha=${sha256(configText).slice(0, 8)} keys=[${Object.keys(config).join(',')}] account=${accountTag}`)
 
   const realCredentialsPath = join(homedir(), '.claude', '.credentials.json')
   const realCredentials = Bun.file(realCredentialsPath)
