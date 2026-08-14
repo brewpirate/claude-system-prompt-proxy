@@ -1,9 +1,9 @@
 # Claude Code CLI releases
 
 Every published version of [`@anthropic-ai/claude-code`](https://www.npmjs.com/package/@anthropic-ai/claude-code?activeTab=versions),
-newest first. 486 versions, 21,360,724 downloads in the last week.
+newest first. 487 versions, 21,360,724 downloads in the last week.
 
-Generated 2026-08-13 by `bun run releases` — do not edit by hand; regenerate instead.
+Generated 2026-08-14 by `bun run releases` — do not edit by hand; regenerate instead.
 
 - **Released** is the npm publish time (UTC date), from the registry.
 - **Gap** is the time since the chronologically previous publish — how long that version was the
@@ -17,6 +17,7 @@ Generated 2026-08-13 by `bun run releases` — do not edit by hand; regenerate i
 
 | Version | Released | Gap | Downloads (last 7 days) |
 | --- | --- | ---: | ---: |
+| [2.1.232](https://github.com/anthropics/claude-code/releases/tag/v2.1.232) | 2026-08-13 | 13h 4m | — |
 | [2.1.231](https://github.com/anthropics/claude-code/releases/tag/v2.1.231) | 2026-08-13 | 12h 59m | — |
 | [2.1.229](https://github.com/anthropics/claude-code/releases/tag/v2.1.229) | 2026-08-12 | 1d 1h | 729,304 |
 | [2.1.228](https://github.com/anthropics/claude-code/releases/tag/v2.1.228) | 2026-08-11 | 20h 49m | 3,015,782 |
