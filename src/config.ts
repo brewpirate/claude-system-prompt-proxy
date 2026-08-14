@@ -110,7 +110,7 @@ Models
                           Default: ${DEFAULT_MODELS.join(', ')}
 
 Output
-  -o, --out <dir>         Output directory. Default ./captures
+  -o, --out <dir>         Output directory. Default ./capture/sdk (see src/settings.ts)
       --keep-excluded     Also write excluded prompts under _excluded/ as evidence.
       --keep-tools        Also write each capture's tool definitions JSON alongside the .md.
       --force             Re-capture runs the manifest already records as captured.
@@ -118,7 +118,7 @@ Output
 
 Entrypoint
       --interactive       Capture the interactive TUI (cc_entrypoint=cli) via tmux instead of -p
-                          (sdk-cli). Different prompt family; output defaults to ./captures-cli so
+                          (sdk-cli). Different prompt family; output defaults to ./capture/cli so
                           the two corpora never mix. Requires tmux on PATH.
 
 Run behaviour

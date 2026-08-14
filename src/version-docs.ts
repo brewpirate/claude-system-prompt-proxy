@@ -288,12 +288,16 @@ async function main(): Promise<void> {
       lines.push('| model | sdk prompt | sdk tools | cli prompt | cli tools | dossier |')
       lines.push('| --- | --- | --- | --- | --- | --- |')
       for (const model of models) {
-        const sdkTools = sdk.get(model)!.tools !== null ? `[tools](../../captures/${version}/${model}.tools.json)` : '—'
+        // Evidence links derive from settings so a tree move cannot silently break them. These docs
+        // live two levels below repo root (docs/versions/<v>.md).
+        const sdkBase = `../../${settings.sdkTree.replace(/^\.\//, '')}`
+        const cliBase = `../../${settings.cliTree.replace(/^\.\//, '')}`
+        const sdkTools = sdk.get(model)!.tools !== null ? `[tools](${sdkBase}/${version}/${model}.tools.json)` : '—'
         const hasCli = cli?.has(model) ?? false
-        const cliPrompt = hasCli ? `[prompt](../../captures-cli/${version}/${model}.md)` : '—'
-        const cliTools = hasCli && cli!.get(model)!.tools !== null ? `[tools](../../captures-cli/${version}/${model}.tools.json)` : '—'
+        const cliPrompt = hasCli ? `[prompt](${cliBase}/${version}/${model}.md)` : '—'
+        const cliTools = hasCli && cli!.get(model)!.tools !== null ? `[tools](${cliBase}/${version}/${model}.tools.json)` : '—'
         lines.push(
-          `| ${model} | [prompt](../../captures/${version}/${model}.md) | ${sdkTools} | ${cliPrompt} | ${cliTools} | [dossier](../models/${model}.md) |`,
+          `| ${model} | [prompt](${sdkBase}/${version}/${model}.md) | ${sdkTools} | ${cliPrompt} | ${cliTools} | [dossier](../models/${model}.md) |`,
         )
       }
       lines.push('')

@@ -22,9 +22,9 @@ function env(key: string, fallback: string): string {
 
 export const settings = {
   /** The sdk-cli (`-p`) capture tree — byte-exact evidence, written only by the capture tool. */
-  sdkTree: env('SPP_SDK_TREE', './captures'),
+  sdkTree: env('SPP_SDK_TREE', './capture/sdk'),
   /** The interactive (cli) capture tree — a SEPARATE corpus, never mixed with the sdk tree. */
-  cliTree: env('SPP_CLI_TREE', './captures-cli'),
+  cliTree: env('SPP_CLI_TREE', './capture/cli'),
   /** Isolated per-version CLI installs made by version sweeps. */
   installRoot: env('SPP_INSTALL_ROOT', '.versions'),
 
