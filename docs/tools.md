@@ -4,7 +4,7 @@ What the tool definitions the CLI sends — names, descriptions, input schemas �
 389 CLI versions (1.0.0 → 2.1.229), tracked separately from the
 system prompt because they change independently of it.
 
-Generated 2026-08-13 by `bun run tools` — do not edit by hand; regenerate instead.
+Generated 2026-08-14 by `bun run tools` — do not edit by hand; regenerate instead.
 
 - **desc** revisions are description rewrites (prompt engineering); **schema** revisions are
   `input_schema` changes (interface changes). They are counted separately on purpose.

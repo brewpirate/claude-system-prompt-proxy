@@ -4,7 +4,7 @@ Every prohibition lineage on the `claude-opus-5` spine (sdk-cli, both instructio
 channels), chained by the same token-overlap rule as `lineage.ts` (similarity 0.6, gap
 tolerance 2). "Prohibition" is research.db's mechanical `has_prohibition` flag.
 
-Generated 2026-08-13 by `bun run corrections` — regenerate, don't edit. Spine coverage:
+Generated 2026-08-14 by `bun run corrections` — regenerate, don't edit. Spine coverage:
 389 versions (1.0.0 → 2.1.229).
 
 Relation to the figures in prompt-evolution.md ("108 prohibitions across 113 versions"): those were
