@@ -1,6 +1,7 @@
 // Command-line surface. `parseArgs` does the tokenising; zod owns every rule about what a valid
 // configuration is, so an invalid invocation fails before a single CLI is installed or a request sent.
 
+import { settings } from './settings.ts'
 import { parseArgs } from 'node:util'
 import { z } from 'zod'
 
@@ -109,7 +110,7 @@ Models
                           Default: ${DEFAULT_MODELS.join(', ')}
 
 Output
-  -o, --out <dir>         Output directory. Default ./captures
+  -o, --out <dir>         Output directory. Default ./capture/sdk (see src/settings.ts)
       --keep-excluded     Also write excluded prompts under _excluded/ as evidence.
       --keep-tools        Also write each capture's tool definitions JSON alongside the .md.
       --force             Re-capture runs the manifest already records as captured.
@@ -117,7 +118,7 @@ Output
 
 Entrypoint
       --interactive       Capture the interactive TUI (cc_entrypoint=cli) via tmux instead of -p
-                          (sdk-cli). Different prompt family; output defaults to ./captures-cli so
+                          (sdk-cli). Different prompt family; output defaults to ./capture/cli so
                           the two corpora never mix. Requires tmux on PATH.
 
 Run behaviour
@@ -189,7 +190,7 @@ export function parseOptions(argv: string[]): Options {
     minVersion: values['min-version'] ?? '1.0.0',
     // Interactive prompts are a different document family; parking them in the sdk tree would poison
     // both corpora, so the DEFAULT out dir differs by mode. An explicit -o always wins.
-    outDir: values.out ?? (values.interactive === true ? './captures-cli' : './captures'),
+    outDir: values.out ?? (values.interactive === true ? settings.cliTree : settings.sdkTree),
     port: numeric(values.port, '--port') ?? 0,
     prompt: values.prompt ?? 'reply with the single word: ok',
     timeoutSeconds: numeric(values.timeout, '--timeout') ?? 120,

@@ -7,6 +7,7 @@
 // cross-reference is the project's signature finding (prompt text is a silent channel) computed per
 // version instead of asserted in aggregate.
 
+import { settings } from './settings.ts'
 import { readdir, mkdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import { parseCapture, sha256 } from './markdown.ts'
@@ -15,9 +16,9 @@ import { diffRoster, loadSidecar, type ToolFingerprint } from './tools.ts'
 import { compareVersions } from './versions.ts'
 
 const EXCLUDED_SUBDIR = '_excluded'
-const OUTPUT_DIR = new URL('../docs/versions', import.meta.url).pathname
-const VERSIONS_JSON = new URL('../corpus/versions.json', import.meta.url).pathname
-const CHANGELOG_CACHE = new URL('../.local/CHANGELOG.md', import.meta.url).pathname
+const OUTPUT_DIR = settings.docsVersionsDir
+const VERSIONS_JSON = settings.versionsJson
+const CHANGELOG_CACHE = settings.changelogCache
 const CHANGELOG_URL = 'https://raw.githubusercontent.com/anthropics/claude-code/main/CHANGELOG.md'
 
 /** Same curated table as models.ts — launches are changelog/analysis facts, not derivable from captures. */
@@ -180,8 +181,8 @@ function elapsed(fromDate: string | undefined, toDate: string | undefined): stri
 
 async function main(): Promise<void> {
   const only = process.argv.slice(2).find(arg => /^\d+\.\d+\.\d+/.test(arg)) ?? null
-  const sdkTree = './captures'
-  const cliTree = './captures-cli'
+  const sdkTree = settings.sdkTree
+  const cliTree = settings.cliTree
   const dates: Record<string, string> = await Bun.file(VERSIONS_JSON)
     .json()
     .catch(() => ({}))
@@ -287,12 +288,16 @@ async function main(): Promise<void> {
       lines.push('| model | sdk prompt | sdk tools | cli prompt | cli tools | dossier |')
       lines.push('| --- | --- | --- | --- | --- | --- |')
       for (const model of models) {
-        const sdkTools = sdk.get(model)!.tools !== null ? `[tools](../../captures/${version}/${model}.tools.json)` : '—'
+        // Evidence links derive from settings so a tree move cannot silently break them. These docs
+        // live two levels below repo root (docs/versions/<v>.md).
+        const sdkBase = `../../${settings.sdkTree.replace(/^\.\//, '')}`
+        const cliBase = `../../${settings.cliTree.replace(/^\.\//, '')}`
+        const sdkTools = sdk.get(model)!.tools !== null ? `[tools](${sdkBase}/${version}/${model}.tools.json)` : '—'
         const hasCli = cli?.has(model) ?? false
-        const cliPrompt = hasCli ? `[prompt](../../captures-cli/${version}/${model}.md)` : '—'
-        const cliTools = hasCli && cli!.get(model)!.tools !== null ? `[tools](../../captures-cli/${version}/${model}.tools.json)` : '—'
+        const cliPrompt = hasCli ? `[prompt](${cliBase}/${version}/${model}.md)` : '—'
+        const cliTools = hasCli && cli!.get(model)!.tools !== null ? `[tools](${cliBase}/${version}/${model}.tools.json)` : '—'
         lines.push(
-          `| ${model} | [prompt](../../captures/${version}/${model}.md) | ${sdkTools} | ${cliPrompt} | ${cliTools} | [dossier](../models/${model}.md) |`,
+          `| ${model} | [prompt](${sdkBase}/${version}/${model}.md) | ${sdkTools} | ${cliPrompt} | ${cliTools} | [dossier](../models/${model}.md) |`,
         )
       }
       lines.push('')

@@ -12,13 +12,14 @@
 // never re-derived here). Lineages chain reworded lines by the same token-overlap rule lineage.ts
 // uses everywhere else.
 
+import { settings } from './settings.ts'
 import { Database } from 'bun:sqlite'
 import { buildLineages, type Unit } from './lineage.ts'
 import { compareVersions } from './versions.ts'
 
-const DB_PATH = new URL('../corpus/research.db', import.meta.url).pathname
-const OUTPUT_PATH = new URL('../docs/corrections.md', import.meta.url).pathname
-const VERSIONS_JSON = new URL('../corpus/versions.json', import.meta.url).pathname
+const DB_PATH = settings.corpusDb
+const OUTPUT_PATH = settings.correctionsDoc
+const VERSIONS_JSON = settings.versionsJson
 
 const SPINE_MODEL = 'claude-opus-5'
 const SPINE_ENTRYPOINT = 'sdk-cli'

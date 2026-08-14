@@ -8,9 +8,9 @@ node_modules
 .local
 !! .local/prompt-evolution.md
 
-# captures are data, not source — point --out somewhere deliberate if you want to commit them
-# captures
-# captures-cli
+# capture trees are data, not source — point --out somewhere deliberate if you want to commit them
+# capture/sdk
+# capture/cli
 *.zip
 
 # caches

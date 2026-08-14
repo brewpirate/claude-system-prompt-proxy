@@ -11,6 +11,7 @@
 //   bun run diff 2.1.152 2.1.154 -m claude-sonnet-5     # same, explicit model
 //   bun run diff 2.1.228 -m claude-opus-5,claude-opus-4-8   # two models at one version
 
+import { settings } from './settings.ts'
 import { parseArgs } from 'node:util'
 import { join } from 'node:path'
 import { parseCapture, type CaptureFile } from './markdown.ts'
@@ -132,7 +133,7 @@ async function main(): Promise<void> {
 
   const versions = positionals
   const models = (values.model ?? DEFAULT_MODEL).split(',').map(entry => entry.trim()).filter(Boolean)
-  const outDir = values.out ?? './captures'
+  const outDir = values.out ?? settings.sdkTree
 
   // Two shapes: (vA vB, one model) or (v, two models). Anything else is ambiguous.
   let pair: [[string, string], [string, string]]

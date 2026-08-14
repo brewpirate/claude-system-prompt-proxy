@@ -18,6 +18,7 @@
 //   search "<phrase>"        FTS5 phrase search over distinct text
 //   unpunctuated             prose lines not ending in punctuation  (authorship tell)
 
+import { settings } from '../src/settings.ts'
 import { sql } from 'kysely'
 import { z } from 'zod'
 import { openDb, assertSchema } from './schema.ts'
@@ -54,7 +55,7 @@ const args = parsed.data
 /** Undefined means "both channels", and every affected query then labels which one each row came from. */
 const surface = args.surface
 
-const { db, raw } = openDb('corpus/research.db')
+const { db, raw } = openDb(settings.corpusDb)
 assertSchema(raw)
 
 async function newestVersionSort(): Promise<number> {

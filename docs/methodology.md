@@ -40,7 +40,7 @@ Writing that prompt down as the model's prompt would be fabrication; this taxono
 Two captures are comparable only under identical conditions. These are join keys, not hopes:
 
 - **Entrypoint**: `-p` (sdk-cli) and interactive (cli) compose different documents. Separate trees
-  (`captures/`, `captures-cli/`), and `diff` refuses to compare across them without `--force`.
+  (`capture/sdk/`, `capture/cli/`), and `diff` refuses to compare across them without `--force`.
 - **Capture profile**: container vs host (kernel line), scratch vs real HOME (measured 2.3KB), frozen
   vs live feature flags, account connectors. The research database records these in `profiles` and
   cross-version queries join on `profile_id`.

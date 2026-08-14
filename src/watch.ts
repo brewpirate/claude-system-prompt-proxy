@@ -5,16 +5,17 @@
 // each run: 🟢 means the expected state HOLDS (nothing happened), 🔴 means the tripwire FIRED — which
 // is a finding with an exact version attached, not an error. Run after every release capture.
 
+import { settings } from './settings.ts'
 import { readdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import { parseCapture } from './markdown.ts'
 import { sectionsOf, familyOf } from './report.ts'
 import { compareVersions } from './versions.ts'
 
-const SDK_TREE = './captures'
-const CLI_TREE = './captures-cli'
+const SDK_TREE = settings.sdkTree
+const CLI_TREE = settings.cliTree
 const EXCLUDED_SUBDIR = '_excluded'
-const OUTPUT_PATH = new URL('../docs/watch.md', import.meta.url).pathname
+const OUTPUT_PATH = settings.watchDoc
 
 type Trip = {
   name: string

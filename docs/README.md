@@ -8,7 +8,7 @@ Which files are **generated** (edit the generator, never the file) and which are
 | tree / file | command | source of truth |
 | --- | --- | --- |
 | [`releases.md`](releases.md) | `bun run releases` | npm registry (versions, dates, deprecations, weekly downloads) |
-| [`tools.md`](tools.md) | `bun run tools` | `.tools.json` sidecars in `captures/` |
+| [`tools.md`](tools.md) | `bun run tools` | `.tools.json` sidecars in `capture/sdk/` |
 | [`models/`](models/) | `bun run models` | both capture trees + `corpus/versions.json` |
 | [`versions/`](versions/) | `bun run version-docs` | both capture trees + changelog cache + `corpus/versions.json` |
 
@@ -27,8 +27,8 @@ Which files are **generated** (edit the generator, never the file) and which are
 
 | tree | written by |
 | --- | --- |
-| `captures/` | the capture tool only (sdk-cli entrypoint) — byte-exact, sha-bound |
-| `captures-cli/` | the capture tool only (interactive entrypoint) — a **separate corpus**, never mixed with the above |
+| `capture/sdk/` | the capture tool only (sdk-cli entrypoint) — byte-exact, sha-bound |
+| `capture/cli/` | the capture tool only (interactive entrypoint) — a **separate corpus**, never mixed with the above |
 | `corpus/research.db` | `bun run corpus/ingest.ts` — a disposable index over the captures; delete and rebuild freely |
 
 ## Conventions (project-wide)

@@ -10,6 +10,7 @@
 //   ERROR — the corpus lies: a sha binding broken, manifest and disk disagreeing, contamination.
 //   WARN  — the corpus is incomplete or awkward, but nothing recorded is false.
 
+import { settings } from './settings.ts'
 import { readdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import { z } from 'zod'
@@ -111,7 +112,7 @@ export function checkCapture(capture: DiskCapture): Finding[] {
 }
 
 async function main(): Promise<void> {
-  const outDir = process.argv[2] ?? './captures'
+  const outDir = process.argv[2] ?? settings.sdkTree
   const findings: Finding[] = []
 
   // 1. Manifest parses (readManifest refuses invalid manifests — surface that as a finding, not a crash).

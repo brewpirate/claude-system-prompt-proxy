@@ -6,6 +6,7 @@
 // the dynamic-section registry in constants/prompts.ts), so top-level markdown headings are a stable
 // ontology rather than an invented one. Byte diffs answer "did it change"; this answers "what changed".
 
+import { settings } from './settings.ts'
 import { readdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import { parseCapture, sha256 } from './markdown.ts'
@@ -150,7 +151,7 @@ function transitionLine(previous: CaptureRow, current: CaptureRow): string | nul
 async function main(): Promise<void> {
   const args = process.argv.slice(2)
   const modelFilter = args.includes('-m') ? args[args.indexOf('-m') + 1] : null
-  const outDir = args.find((arg, i) => arg !== '-m' && args[i - 1] !== '-m') ?? './captures'
+  const outDir = args.find((arg, i) => arg !== '-m' && args[i - 1] !== '-m') ?? settings.sdkTree
 
   const byModel = await loadRows(outDir)
   const models = [...byModel.keys()].filter(m => modelFilter === null || m === modelFilter).sort()
