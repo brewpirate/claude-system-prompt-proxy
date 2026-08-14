@@ -158,3 +158,12 @@ describe('screen rules', () => {
     expect(classifyScreen(pane)?.name).toBe('effort dialog')
     expect(classifyScreen(pane)?.response).toBe('answer')
   })
+
+  test('residual answered-dialog text above a live input box classifies as input box (1.0.45 loop)', () => {
+    const residue = 'Do you trust the files in this folder?\n1. Yes, proceed\n'
+    const scrollback = Array.from({ length: 25 }, (_, i) => `tip line ${i}`).join('\n')
+    const live = '│ >                          │\n? for shortcuts'
+    expect(classifyScreen(`${residue}${scrollback}\n${live}`)?.name).toBe('input box')
+    // A LIVE trust dialog (at the bottom) still classifies as trust.
+    expect(classifyScreen(`${scrollback}\nDo you trust the files in this folder?\n❯ 1. Yes, proceed`)?.name).toBe('trust dialog')
+  })
