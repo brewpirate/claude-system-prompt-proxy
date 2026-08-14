@@ -11,12 +11,12 @@ Generated 2026-08-14 by `bun run models` — regenerate, don't edit. Spine: sdk-
 
 ## Entrypoint comparison — interactive (cli) vs headless (sdk-cli)
 
-293 versions captured in both trees (1.0.3 → 2.1.229), grouped into runs by family pair and section divergence:
+382 versions captured in both trees (1.0.3 → 2.1.229), grouped into runs by family pair and section divergence:
 
 | versions | dates | family cli / sdk | cli-only sections | sdk-only sections | Δ bytes (cli−sdk) |
 | --- | --- | --- | --- | --- | --- |
-| 1.0.3 – 1.0.44 | 2025-05-23 → 2025-07-07 | claude-code / claude-code | — | — | +0 |
-| 2.0.0 – 2.0.20 | 2025-09-29 → 2025-10-16 | claude-code / sdk-legacy | — | — | -5 |
+| 1.0.3 – 1.0.127 | 2025-05-23 → 2025-09-26 | claude-code / claude-code | — | — | +0 |
+| 1.0.128 – 2.0.26 | 2025-09-27 → 2025-10-23 | claude-code / sdk-legacy | — | — | -5 |
 | 2.0.28 | 2025-10-27 | claude-code / sdk-legacy | — | `Tone and style`, `Professional objectivity`, `Task Management`, `Doing tasks`, `Tool usage policy`, `Code References` | -8440 |
 | 2.0.29 – 2.0.33 | 2025-10-29 → 2025-11-04 | claude-code / sdk-legacy | — | — | -5 |
 | 2.0.34 – 2.0.62 | 2025-11-05 → 2025-12-09 | claude-code / sdk-legacy | `Asking questions as you work` | — | +293 … +417 |
@@ -28,7 +28,7 @@ Generated 2026-08-14 by `bun run models` — regenerate, don't edit. Spine: sdk-
 
 **Parity verdict at 2.1.229: no doctrinal divergence.** Section sets identical; Δ +253B is the known surface delta (identity line, `!`-prefix tip, shell fact).
 
-Interactive holes — honest exclusions, not gaps: 1.0.0 (model-remapped → claude-opus-4-20250514), 2.0.19 (model-remapped → claude-haiku-4-5-20251001), 2.0.21 (model-remapped → claude-haiku-4-5-20251001), 2.0.22 (model-remapped → claude-haiku-4-5-20251001), 2.0.23 (model-remapped → claude-haiku-4-5-20251001), 2.0.24 (model-remapped → claude-haiku-4-5-20251001), 2.0.25 (model-remapped → claude-haiku-4-5-20251001), 2.0.26 (model-remapped → claude-haiku-4-5-20251001), 2.0.27 (model-remapped → claude-haiku-4-5-20251001).
+Interactive holes — honest exclusions, not gaps: 0.2.9 (no-prompt-captured), 0.2.14 (no-prompt-captured), 1.0.0 (model-remapped → claude-opus-4-20250514), 1.0.45 (no-prompt-captured), 2.0.19 (model-remapped → claude-haiku-4-5-20251001), 2.0.24 (model-remapped → claude-haiku-4-5-20251001), 2.0.27 (model-remapped → claude-haiku-4-5-20251001).
 
 ## Prompt timeline
 
