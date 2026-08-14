@@ -38,6 +38,7 @@ const RequestBody = z.looseObject({
   model: z.string().optional(),
   system: z.union([z.string(), z.array(SystemBlock)]).optional(),
   tools: z.array(z.unknown()).optional(),
+  messages: z.array(z.unknown()).optional(),
 })
 
 /**
@@ -101,6 +102,12 @@ export type PromptCandidate = {
   toolCount: number | null
   /** Pretty-printed tool definitions, written alongside the capture with --keep-tools. */
   toolsJson: string | null
+  /**
+   * Pretty-printed `messages` array of the request — the THIRD instruction surface: system-turn
+   * injections (system-reminders, rule modifications) travel here, not in `system`. Preserved for
+   * --keep-candidates; null when the request had none.
+   */
+  messagesJson: string | null
   upstream: UpstreamOutcome | null
 }
 
@@ -231,6 +238,7 @@ export function startCaptureProxy(options: { port?: number; log?: (message: stri
     } catch {
       return null
     }
+    const messages = parsed.messages
     const blocks = systemBlocksOf(parsed.system)
     const { ccVersion, ccEntrypoint, ccAttestation, ccWorkload, promptText } = splitBillingHeader(blocks.join('\n'))
     // Warmups carry no system field; they are not the harness prompt and must not shadow it.
@@ -257,6 +265,7 @@ export function startCaptureProxy(options: { port?: number; log?: (message: stri
       toolsSha256: nativeTools !== undefined ? sha256(JSON.stringify(nativeTools)) : null,
       toolCount: nativeTools?.length ?? null,
       toolsJson: nativeTools !== undefined ? JSON.stringify(nativeTools, null, 2) : null,
+      messagesJson: messages !== undefined ? JSON.stringify(messages, null, 2) : null,
       upstream: null,
     }
     candidates.push(candidate)

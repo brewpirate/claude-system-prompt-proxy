@@ -54,6 +54,8 @@ const Options = z
     keepExcluded: z.boolean(),
     /** Write each capture's tool definitions JSON alongside the markdown. */
     keepTools: z.boolean(),
+    /** Write every prompt-bearing request (main, subagent spawns, probes) + messages as a sidecar. */
+    keepCandidates: z.boolean(),
     /** Timestamped stderr logging of every capture phase — for diagnosing where a run's time goes. */
     debug: z.boolean(),
     /**
@@ -112,6 +114,9 @@ Output
   -o, --out <dir>         Output directory. Default ./captures
       --keep-excluded     Also write excluded prompts under _excluded/ as evidence.
       --keep-tools        Also write each capture's tool definitions JSON alongside the .md.
+      --keep-candidates   Also write EVERY prompt-bearing request the proxy saw (main prompt,
+                          subagent spawns, sidecar probes) with each request's messages array —
+                          the system-turn injection surface. Pair with --prompt to elicit spawns.
       --force             Re-capture runs the manifest already records as captured.
       --debug             Timestamped phase logging (install, proxy, TUI state machine, upstream).
 
@@ -148,6 +153,7 @@ export function parseOptions(argv: string[]): Options {
       'keep-installs': { type: 'boolean' },
       'keep-excluded': { type: 'boolean' },
       'keep-tools': { type: 'boolean' },
+      'keep-candidates': { type: 'boolean' },
       interactive: { type: 'boolean' },
       debug: { type: 'boolean' },
       force: { type: 'boolean' },
@@ -197,6 +203,7 @@ export function parseOptions(argv: string[]): Options {
     keepInstalls: values['keep-installs'] ?? false,
     keepExcluded: values['keep-excluded'] ?? false,
     keepTools: values['keep-tools'] ?? false,
+    keepCandidates: values['keep-candidates'] ?? false,
     interactive: values.interactive ?? false,
     debug: values.debug ?? false,
     force: values.force ?? false,

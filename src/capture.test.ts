@@ -22,6 +22,7 @@ function candidate(
     toolsSha256: null,
     toolCount: null,
     toolsJson: null,
+    messagesJson: null,
     upstream:
       upstream === null
         ? null
