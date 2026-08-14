@@ -11,7 +11,7 @@ Generated 2026-08-14 by `bun run models` — regenerate, don't edit. Spine: sdk-
 
 ## Entrypoint comparison — interactive (cli) vs headless (sdk-cli)
 
-182 versions captured in both trees (1.0.3 → 2.1.229), grouped into runs by family pair and section divergence:
+262 versions captured in both trees (1.0.3 → 2.1.229), grouped into runs by family pair and section divergence:
 
 | versions | dates | family cli / sdk | cli-only sections | sdk-only sections | Δ bytes (cli−sdk) |
 | --- | --- | --- | --- | --- | --- |
@@ -20,7 +20,7 @@ Generated 2026-08-14 by `bun run models` — regenerate, don't edit. Spine: sdk-
 | 2.0.34 – 2.0.70 | 2025-11-05 → 2025-12-15 | claude-code / sdk-legacy | `Asking questions as you work` | — | +293 … +417 |
 | 2.0.71 – 2.1.15 | 2025-12-16 → 2026-01-21 | claude-code / sdk-legacy | — | — | -5 |
 | 2.1.16 – 2.1.52 | 2026-01-22 → 2026-02-24 | claude-code / sdk-legacy | — | `Task Management` | -2457 … -2450 |
-| 2.1.53 – 2.1.149 | 2026-02-24 → 2026-05-22 | claude-code / sdk-legacy | — | — | -289 … +260 |
+| 2.1.53 – 2.1.153 | 2026-02-24 → 2026-05-27 | claude-code / sdk-legacy | — | — | -289 … +260 |
 | 2.1.154 – 2.1.229 | 2026-05-28 → 2026-08-12 | harness / harness | — | — | +253 |
 
 **Parity verdict at 2.1.229: no doctrinal divergence.** Section sets identical; Δ +253B is the known surface delta (identity line, `!`-prefix tip, shell fact).

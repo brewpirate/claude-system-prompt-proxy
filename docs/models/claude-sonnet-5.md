@@ -11,7 +11,7 @@ Generated 2026-08-14 by `bun run models` — regenerate, don't edit. Spine: sdk-
 
 ## Entrypoint comparison — interactive (cli) vs headless (sdk-cli)
 
-212 versions captured in both trees (1.0.3 → 2.1.229), grouped into runs by family pair and section divergence:
+291 versions captured in both trees (1.0.3 → 2.1.229), grouped into runs by family pair and section divergence:
 
 | versions | dates | family cli / sdk | cli-only sections | sdk-only sections | Δ bytes (cli−sdk) |
 | --- | --- | --- | --- | --- | --- |
@@ -24,7 +24,7 @@ Generated 2026-08-14 by `bun run models` — regenerate, don't edit. Spine: sdk-
 
 **Parity verdict at 2.1.229: no doctrinal divergence.** Section sets identical; Δ +253B is the known surface delta (identity line, `!`-prefix tip, shell fact).
 
-Interactive holes — honest exclusions, not gaps: 1.0.0 (model-remapped → claude-opus-4-20250514), 2.0.18 (model-remapped → claude-haiku-4-5-20251001), 2.0.21 (model-remapped → claude-haiku-4-5-20251001), 2.0.22 (model-remapped → claude-haiku-4-5-20251001), 2.0.23 (model-remapped → claude-haiku-4-5-20251001), 2.0.24 (model-remapped → claude-haiku-4-5-20251001), 2.0.25 (model-remapped → claude-haiku-4-5-20251001), 2.0.26 (model-remapped → claude-haiku-4-5-20251001), 2.0.27 (model-remapped → claude-haiku-4-5-20251001), 2.0.63 (model-remapped → claude-sonnet-4-5-20250929).
+Interactive holes — honest exclusions, not gaps: 1.0.0 (model-remapped → claude-opus-4-20250514), 2.0.18 (model-remapped → claude-haiku-4-5-20251001), 2.0.21 (model-remapped → claude-haiku-4-5-20251001), 2.0.22 (model-remapped → claude-haiku-4-5-20251001), 2.0.23 (model-remapped → claude-haiku-4-5-20251001), 2.0.24 (model-remapped → claude-haiku-4-5-20251001), 2.0.25 (model-remapped → claude-haiku-4-5-20251001), 2.0.26 (model-remapped → claude-haiku-4-5-20251001), 2.0.27 (model-remapped → claude-haiku-4-5-20251001), 2.0.63 (model-remapped → claude-sonnet-4-5-20250929), 2.1.215 (upstream-error).
 
 ## Prompt timeline
 

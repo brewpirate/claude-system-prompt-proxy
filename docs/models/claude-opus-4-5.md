@@ -11,7 +11,7 @@ Generated 2026-08-14 by `bun run models` — regenerate, don't edit. Spine: sdk-
 
 ## Entrypoint comparison — interactive (cli) vs headless (sdk-cli)
 
-189 versions captured in both trees (1.0.3 → 2.1.229), grouped into runs by family pair and section divergence:
+269 versions captured in both trees (1.0.3 → 2.1.229), grouped into runs by family pair and section divergence:
 
 | versions | dates | family cli / sdk | cli-only sections | sdk-only sections | Δ bytes (cli−sdk) |
 | --- | --- | --- | --- | --- | --- |
