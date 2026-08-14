@@ -152,3 +152,9 @@ describe('screen rules', () => {
     expect(condensed).not.toMatch(/^[─│╭╮╰╯]+$/m)
   })
 })
+
+  test('classifies the effort-selection onboarding dialog (Opus 4.6 launch window)', () => {
+    const pane = 'Welcome to Opus 4.6\nEffort in Opus 4.6\nEffort lets you control thinking intensity in Opus 4.6.\nYou can always change effort in /model later.\n❯ 1. Use high effort (current)  Best for the hardest tasks\n2. Use medium effort'
+    expect(classifyScreen(pane)?.name).toBe('effort dialog')
+    expect(classifyScreen(pane)?.response).toBe('answer')
+  })
