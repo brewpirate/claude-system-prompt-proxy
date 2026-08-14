@@ -18,4 +18,8 @@ node_modules
 .DS_Store
 
 # research corpus database, which is a local cache of the Claude research corpus
-corpus/research.db***/capture.log
+corpus/research.db*
+
+**/capture.log
+
+*.log

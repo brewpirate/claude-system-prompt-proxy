@@ -102,6 +102,14 @@ export const SCREEN_RULES: ScreenRule[] = [
     pattern: /choose the text style|looks best with your|press enter to continue|enter to confirm/i,
     response: 'answer',
   },
+  {
+    // Model-effort onboarding (first seen: Opus 4.6 launch window, 2.1.44+): "Effort lets you
+    // control thinking intensity". Enter keeps the marked "(current)" default — effort is a
+    // request parameter, not prompt content, so accepting the default is composition-neutral.
+    name: 'effort dialog',
+    pattern: /effort in opus|use (high|medium) effort|change effort in \/model/i,
+    response: 'answer',
+  },
   { name: 'input box', pattern: /\? for shortcuts|^\s*│?\s*>\s/m, response: 'answer' },
 ]
 

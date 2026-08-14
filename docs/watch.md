@@ -2,7 +2,7 @@
 
 🟢 the expected state holds · 🔴 the tripwire FIRED (a finding, not an error) · ⚪ not yet measurable.
 
-Generated 2026-08-13 by `bun run watch` against sdk 2.1.229 / cli archive. Run after
+Generated 2026-08-14 by `bun run watch` against sdk 2.1.229 / cli archive. Run after
 every release capture; any 🔴 deserves a version doc read and an entry in prompt-evolution.md.
 
 | tripwire | expected | status | observed | fires when |
