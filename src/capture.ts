@@ -694,6 +694,23 @@ export async function captureOne(params: {
       // of the same request, and tools_sha256 in the frontmatter binds the two files together.
       await Bun.write(absolutePath.replace(/\.md$/, '.tools.json'), `${candidate.toolsJson}\n`)
     }
+    if (options.keepCandidates) {
+      // The full request census: every prompt-bearing /v1/messages this run produced — the main
+      // prompt, subagent spawns (their own system prompts, never in the main capture), and sidecar
+      // probes — each with its messages array, which is where system-turn injections travel.
+      const census = proxy.all().map((c, index) => ({
+        index,
+        bodyModel: c.bodyModel,
+        promptBytes: c.promptBytes,
+        promptSha256: sha256(c.promptText),
+        systemBlockBytes: c.systemBlockBytes,
+        toolCount: c.toolCount,
+        upstreamStatus: c.upstream?.status ?? null,
+        promptText: c.promptText,
+        messages: c.messagesJson !== null ? JSON.parse(c.messagesJson) : null,
+      }))
+      await Bun.write(absolutePath.replace(/\.md$/, '.candidates.json'), `${JSON.stringify(census, null, 2)}\n`)
+    }
   }
 
   const aliasNote = model.startsWith('claude-') || candidate.bodyModel === model ? '' : ` (alias → ${candidate.bodyModel})`
