@@ -9,6 +9,8 @@
   },
   "scripts": {
     "ingest": "bun run corpus/ingest.ts",
+    "fragments": "bun run corpus/fragments.ts",
+    "validate": "bun run corpus/validate.ts",
     "docs": "bun run releases && bun run models && bun run version-docs && bun run tools && bun run tool-docs && bun run corrections && bun run launches && bun run watch",
     "capture": "bun run src/index.ts",
     "report": "bun run src/report.ts",

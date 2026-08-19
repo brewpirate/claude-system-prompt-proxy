@@ -43,4 +43,11 @@ export const settings = {
   corpusDb: env('SPP_CORPUS_DB', repoPath('corpus/research.db')),
   versionsJson: env('SPP_VERSIONS_JSON', repoPath('corpus/versions.json')),
   changelogCache: env('SPP_CHANGELOG_CACHE', repoPath('.local/CHANGELOG.md')),
+
+  /** The external corpus of statically-extracted prompt strings, validated against our wire captures.
+   * A local clone under .local/ rather than a vendored copy: it is upstream evidence, and pinning it
+   * into this tree would make their history look like ours. */
+  fragmentsRepo: env('SPP_FRAGMENTS_REPO', 'https://github.com/Piebald-AI/claude-code-system-prompts.git'),
+  fragmentsCache: env('SPP_FRAGMENTS_CACHE', repoPath('.local/claude-code-system-prompts')),
+  fragmentsDoc: env('SPP_FRAGMENTS_DOC', repoPath('docs/fragments.md')),
 } as const

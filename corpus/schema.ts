@@ -137,6 +137,87 @@ export const LineFields = z.object({
 export type LineInsert = z.infer<typeof LineFields>
 
 /**
+ * EXTERNAL CLAIMS, NOT EVIDENCE.
+ *
+ * The three tables below index a *published* corpus of Claude Code prompt strings extracted statically
+ * from the compiled bundle (Piebald-AI/claude-code-system-prompts, MIT). Nothing here is an observation:
+ * a row means "this repo published this string at this version", not "the CLI sent this to anyone". The
+ * whole point of ingesting it is to ask which of its claims the wire corpus confirms — so the two must
+ * never share a table.
+ *
+ * Concretely, `fragment_lines` carries its own text and shas rather than a foreign key onto `line_texts`.
+ * A FK would be tidier and would be wrong: `line_texts` is the set of texts observed on the wire, FTS is
+ * built over it, and quietly seeding it with never-sent strings would make every existing search return
+ * unobserved text as though it had been captured. Shas are computed by the same functions on both sides,
+ * so joining on sha equality costs nothing and keeps the corpora separable.
+ *
+ * NO VERDICT COLUMNS. Whether a fragment is "confirmed" depends on the matcher and the comparison set,
+ * which are exactly the things worth changing later. Verdicts are computed in `corpus/validate.ts` and
+ * printed; the tables stay mechanically derived, like every other table here.
+ */
+
+/** One snapshot of the published corpus: a repo commit that claims to represent a CLI version. */
+export const FragmentSourceFields = z.object({
+  repo: z.string().min(1),
+  commit_sha: z.string().length(40),
+  /** The CLI version the snapshot claims — their tag, not a measurement of ours. */
+  version: z.string().min(1),
+  version_sort: z.number().int().positive(),
+  fragment_count: z.number().int().nonnegative(),
+  ingested_at: z.string(),
+})
+export type FragmentSourceInsert = z.infer<typeof FragmentSourceFields>
+
+/**
+ * A distinct published string, deduped by body across every version that ships it — the same collapse
+ * `line_texts` performs for the wire corpus, and for the same reason: 255 snapshots x ~620 files is
+ * ~158k file instances over a few thousand distinct bodies, and storing per instance would multiply
+ * every downstream count by how long a string happened to survive.
+ */
+export const FragmentFields = z.object({
+  body_sha: z.string().length(64),
+  /** Their filename, which is their only stable identifier for a string. */
+  name: z.string().min(1),
+  /** Filename prefix: what kind of prompt they claim it is. */
+  category: z.enum(['system-prompt', 'system-reminder', 'agent', 'tool', 'skill', 'data', 'other']),
+  /** `ccVersion` from the file's own frontmatter — their claim about when the string last changed. */
+  declared_version: z.string().nullable(),
+  byte_len: z.number().int().nonnegative(),
+  line_count: z.number().int().nonnegative(),
+  /** 1 when the body contains a `${...}` interpolation, so it is a template rather than text. */
+  has_vars: Bit,
+  /**
+   * 1 when an interpolation contains a ternary, call or boolean operator. Such a fragment cannot be
+   * concatenated into a prompt at all — it has to be *evaluated* against runtime state that the
+   * published corpus does not carry. Measured at 2.1.223: 116 of 621 strings.
+   */
+  has_logic: Bit,
+})
+export type FragmentInsert = z.infer<typeof FragmentFields>
+
+/** Which snapshots ship a given string. The join that makes "when did they first publish X" a query. */
+export const FragmentVersionFields = z.object({
+  source_id: z.number().int().positive(),
+  fragment_id: z.number().int().positive(),
+})
+export type FragmentVersionInsert = z.infer<typeof FragmentVersionFields>
+
+/**
+ * One line of a published string, sha'd by the same functions as `lines` so the two corpora join on
+ * sha equality. `is_template` marks the lines that cannot match verbatim by construction, which keeps
+ * an unmatched template line from being counted as a failed prediction.
+ */
+export const FragmentLineFields = z.object({
+  fragment_id: z.number().int().positive(),
+  line_no: z.number().int().positive(),
+  text: z.string(),
+  text_sha: z.string().length(64),
+  normalized_sha: z.string().length(64),
+  is_template: Bit,
+})
+export type FragmentLineInsert = z.infer<typeof FragmentLineFields>
+
+/**
  * Kysely table types: the zod field shape plus the columns SQLite supplies. `rowid` is declared on
  * `line_texts` because the FTS index joins on it, and `Generated` marks everything the database fills in.
  */
@@ -145,6 +226,10 @@ export type DB = {
   captures: CaptureInsert & { id: Generated<number> }
   line_texts: LineTextInsert & { rowid: Generated<number> }
   lines: LineInsert & { id: Generated<number> }
+  fragment_sources: FragmentSourceInsert & { id: Generated<number> }
+  fragments: FragmentInsert & { id: Generated<number> }
+  fragment_versions: FragmentVersionInsert
+  fragment_lines: FragmentLineInsert & { id: Generated<number> }
   /** FTS5 external-content view over `line_texts`. Typed so searches stay in the query builder. */
   line_fts: { rowid: Generated<number>; text: string; normalized: string }
 }
@@ -213,6 +298,54 @@ CREATE INDEX IF NOT EXISTS lines_capture ON lines(capture_id, line_no);
 CREATE INDEX IF NOT EXISTS lines_text ON lines(text_sha);
 CREATE INDEX IF NOT EXISTS lines_section ON lines(section);
 
+-- Published-corpus tables. Deliberately FK-free onto line_texts: see the schema note above.
+CREATE TABLE IF NOT EXISTS fragment_sources (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  repo TEXT NOT NULL,
+  commit_sha TEXT NOT NULL,
+  version TEXT NOT NULL,
+  version_sort INTEGER NOT NULL,
+  fragment_count INTEGER NOT NULL,
+  ingested_at TEXT NOT NULL,
+  UNIQUE (repo, version)
+);
+
+CREATE TABLE IF NOT EXISTS fragments (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  body_sha TEXT NOT NULL,
+  name TEXT NOT NULL,
+  category TEXT NOT NULL,
+  declared_version TEXT,
+  byte_len INTEGER NOT NULL,
+  line_count INTEGER NOT NULL,
+  has_vars INTEGER NOT NULL,
+  has_logic INTEGER NOT NULL,
+  -- a renamed file with identical bytes is a different claim about identity, so name participates
+  UNIQUE (name, body_sha)
+);
+CREATE INDEX IF NOT EXISTS fragments_category ON fragments(category);
+
+CREATE TABLE IF NOT EXISTS fragment_versions (
+  source_id INTEGER NOT NULL REFERENCES fragment_sources(id) ON DELETE CASCADE,
+  fragment_id INTEGER NOT NULL REFERENCES fragments(id) ON DELETE CASCADE,
+  PRIMARY KEY (source_id, fragment_id)
+);
+CREATE INDEX IF NOT EXISTS fragment_versions_fragment ON fragment_versions(fragment_id);
+
+CREATE TABLE IF NOT EXISTS fragment_lines (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  fragment_id INTEGER NOT NULL REFERENCES fragments(id) ON DELETE CASCADE,
+  line_no INTEGER NOT NULL,
+  text TEXT NOT NULL,
+  text_sha TEXT NOT NULL,
+  normalized_sha TEXT NOT NULL,
+  is_template INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS fragment_lines_fragment ON fragment_lines(fragment_id);
+-- the two join keys onto the wire corpus
+CREATE INDEX IF NOT EXISTS fragment_lines_text ON fragment_lines(text_sha);
+CREATE INDEX IF NOT EXISTS fragment_lines_norm ON fragment_lines(normalized_sha);
+
 -- FTS over DISTINCT text only. Indexing all 589k occurrences would return ~1,000 identical rows per hit;
 -- external-content mode keeps the index in sync with line_texts without a second copy of the text.
 CREATE VIRTUAL TABLE IF NOT EXISTS line_fts USING fts5(
@@ -237,6 +370,10 @@ export function assertSchema(raw: Database): void {
     ['captures', ['id', ...Object.keys(CaptureFields.shape)]],
     ['line_texts', Object.keys(LineTextFields.shape)],
     ['lines', ['id', ...Object.keys(LineFields.shape)]],
+    ['fragment_sources', ['id', ...Object.keys(FragmentSourceFields.shape)]],
+    ['fragments', ['id', ...Object.keys(FragmentFields.shape)]],
+    ['fragment_versions', Object.keys(FragmentVersionFields.shape)],
+    ['fragment_lines', ['id', ...Object.keys(FragmentLineFields.shape)]],
   ]
   for (const [table, columns] of expected) {
     const actual = z
