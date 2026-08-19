@@ -24,6 +24,11 @@ bun run corpus/query.ts search "reversibility and blast radius"
 bun run corpus/query.ts unpunctuated
 ```
 
+```bash
+bun run fragments                                    # index the external published-fragment corpus
+bun run validate                                     # judge its claims against the wire → docs/fragments.md
+```
+
 ## Shape
 
 ```

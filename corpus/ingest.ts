@@ -42,7 +42,9 @@ const EXCLUDED_DIR = '_excluded'
 /** Optional npm publish dates so temporal queries work offline: `{ "2.1.229": "2026-08-12", … }`. */
 const VersionDates = z.record(z.string(), z.string())
 
-const sha = (text: string) => createHash('sha256').update(text, 'utf8').digest('hex')
+/** The corpus join key. Exported so the external-fragment ingest hashes by the same function —
+ * two corpora that compute their shas separately would join on a coincidence, not an identity. */
+export const sha = (text: string) => createHash('sha256').update(text, 'utf8').digest('hex')
 
 /** `2.1.9` must sort below `2.1.229`; a text sort gets that wrong, so ordering needs an integer key. */
 export function versionSort(version: string): number {

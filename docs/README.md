@@ -11,6 +11,7 @@ Which files are **generated** (edit the generator, never the file) and which are
 | [`tools.md`](tools.md) | `bun run tools` | `.tools.json` sidecars in `capture/sdk/` |
 | [`models/`](models/) | `bun run models` | both capture trees + `corpus/versions.json` |
 | [`versions/`](versions/) | `bun run version-docs` | both capture trees + changelog cache + `corpus/versions.json` |
+| [`fragments.md`](fragments.md) | `bun run fragments && bun run validate` | `corpus/research.db` joined to the external published-fragment corpus |
 
 ## Authored — prose judgment is the content
 
